@@ -22,6 +22,8 @@ docker compose up -d
 
 To build the image yourself instead, run `docker compose up -d --build`. Run `pull` explicitly when you want the GHCR image: if the image is missing locally, `up` builds it instead of pulling it. Set `SANDBURG_IMAGE` in `.env` to use a different image or tag.
 
+For your own OpenCode settings, such as an extra LLM provider, copy `opencode.jsonc.example` to `opencode.jsonc` and set `OPENCODE_CONFIG_FILE=./opencode.jsonc` in `.env`. Both `.env` and `opencode.jsonc` are gitignored.
+
 `docker compose up` reads `.env` through `env_file`, with or without `-d`. After changing `.env`, run `docker compose up -d` again, which recreates the container. `docker compose restart` keeps the old values. Logs: `docker compose logs -f`.
 
 By default the ports are only published on `127.0.0.1` (see [On a server in a private network](#on-a-server-in-a-private-network) to change that), and the volume is the `workspace/` folder next to `docker-compose.yml`.

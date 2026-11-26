@@ -1,0 +1,30 @@
+// Your own OpenCode settings for docker compose, e.g. an extra LLM provider.
+// They are merged with the generated configuration (MCP servers, instructions).
+//
+//   cp opencode.jsonc.example opencode.jsonc        (opencode.jsonc is gitignored)
+//   echo OPENCODE_CONFIG_FILE=./opencode.jsonc >> .env
+//   docker compose up -d
+//
+// Without OPENCODE_CONFIG_FILE, docker compose mounts this example, which changes
+// nothing. Keep API keys out of this file: reference a variable from .env with
+// "{env:NAME}", or enter the key in the OpenCode web UI.
+// OpenCode 2 format: https://opencode.ai/docs/providers
+{
+  "$schema": "https://opencode.ai/config.json"
+  // Default model for new sessions:
+  // "model": { "providerID": "myllm", "model": "qwen3-coder:30b" },
+  // An OpenAI-compatible endpoint (vLLM, Ollama, LM Studio, a hosted API …):
+  // "providers": {
+  //   "myllm": {
+  //     "name": "My LLM",
+  //     "package": "@opencode/ai/providers/openai-compatible",
+  //     "settings": {
+  //       "baseURL": "https://llm.example.com/v1",
+  //       "apiKey": "{env:MYLLM_API_KEY}"
+  //     },
+  //     "models": {
+  //       "qwen3-coder:30b": { "name": "Qwen3 Coder 30B", "limit": { "context": 131072, "output": 16384 } }
+  //     }
+  //   }
+  // }
+}

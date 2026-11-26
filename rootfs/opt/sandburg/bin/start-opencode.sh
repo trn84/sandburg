@@ -65,6 +65,15 @@ jq '{
 export OPENCODE_CONFIG="${config}"
 log "MCP servers: $(jq -r '.mcp.servers | keys | join(" ")' "${config}")"
 
+# --- Own settings from docker compose (OPENCODE_CONFIG_FILE) ------------------
+# JSONC, so jq can't merge it; OpenCode merges OPENCODE_CONFIG_CONTENT itself.
+# A variable set on the pod wins.
+own_config=/etc/sandburg/opencode.jsonc
+if [ -z "${OPENCODE_CONFIG_CONTENT:-}" ] && [ -f "${own_config}" ]; then
+    export OPENCODE_CONFIG_CONTENT="$(< "${own_config}")"
+    log "Own settings: ${own_config}"
+fi
+
 # OpenCode connects to the MCP servers once at startup.
 wait_for_port 9090 120 || log "WARNING: MCP proxy not reachable on port 9090 – the tools will be missing"
 

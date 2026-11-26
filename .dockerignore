@@ -8,3 +8,4 @@ workspace/
 client/
 plugin/
 .claude-plugin/
+opencode.jsonc

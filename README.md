@@ -118,6 +118,8 @@ Your own settings, such as a custom provider, belong in `/workspace/projects/ope
 }
 ```
 
+With `docker compose`, the settings can instead stay next to `docker-compose.yml`: copy `opencode.jsonc.example` to `opencode.jsonc` (gitignored) and set `OPENCODE_CONFIG_FILE=./opencode.jsonc` in `.env`. On any pod, `OPENCODE_CONFIG_CONTENT` takes the same settings as a variable.
+
 The Sandburg uses OpenCode 2, whose configuration differs from version 1 (`providers` instead of `provider`, `package` instead of `npm`, `settings` instead of `options`). See [OpenCode's providers documentation](https://opencode.ai/docs/providers).
 
 Notes:
@@ -190,6 +192,7 @@ Also:
 | `ENABLE_VOICE`, `ENABLE_COMFYUI_3D`, `ENABLE_OPENCODE` | `0` | Enable optional services (`1`) |
 | `OPENCODE_PASSWORD` | generated | Password for the OpenCode web UI (user `opencode`) |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |
+| `OPENCODE_CONFIG_FILE` | – | Only for `docker compose`: own OpenCode settings, e.g. `./opencode.jsonc` (see `opencode.jsonc.example`) |
 | `TORCH_VERSION`, `TORCH_INDEX` | `2.11.0`, CUDA 12.8 index | PyTorch for ComfyUI and Voice. Changing it rebuilds both environments on the volume |
 | `VOICE_IDLE_MINUTES` | `10` | Unload speech models after this many minutes without a call (`0` = never) |
 | `BROWSER_VIEWPORT` | `1440x900` | Browser window size |
