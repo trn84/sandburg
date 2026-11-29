@@ -6,8 +6,8 @@ echo "== Processes"
 supervisorctl -c /opt/sandburg/supervisord.conf status
 echo
 echo "== Listening ports"
-# With Tailscale, the web interfaces show up twice: the gate (Caddy) on
-# 127.0.0.1 and the interface itself on 127.0.0.2.
+# The web interfaces show up twice: the gate (Caddy) on BIND_ADDR and the
+# interface itself on 127.0.0.2.
 ss -ltnp 2> /dev/null | awk 'NR==1 || /:(80|9090|8090|9876|9875|8188|5900|6080|4096|7681)\b/'
 echo
 echo "== MCP proxy"

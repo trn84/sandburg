@@ -53,7 +53,7 @@ From any device in your tailnet you can also open the following. The web interfa
 | OpenCode (with `ENABLE_OPENCODE=1`) | `http://sandburg:4096` | – |
 | Web terminal (with `ENABLE_TERMINAL=1`) | `http://sandburg:7681` | – |
 
-**Security:** your tailnet is the boundary. Anyone who can reach the pod and has the token effectively has a shell on it, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls). Don't expose ports in RunPod: ComfyUI has no authentication.
+**Security:** your tailnet is the boundary. Anyone in it can open the web interfaces, including the web terminal, and anyone with the token can use the MCP servers, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls). Don't expose ports in RunPod: the web interfaces have no passwords.
 
 ## Help
 

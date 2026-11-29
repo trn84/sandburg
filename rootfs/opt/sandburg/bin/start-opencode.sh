@@ -8,17 +8,9 @@ LOG_TAG=opencode
 source /opt/sandburg/bin/common.sh
 enabled ENABLE_OPENCODE || idle "OpenCode disabled (ENABLE_OPENCODE=0)"
 
-# --- Password (HTTP basic auth, user "opencode") -----------------------------
-# With Tailscale none: the tailnet is the login and the gate blocks foreign
-# host names (see gated() in common.sh). Without, the Sandburg token, set by
-# the entrypoint. The agent can read the token from its environment anyway (the
-# MCP servers need it), so a second secret would not protect anything.
-# OpenCode reads the password from OPENCODE_PASSWORD.
-if gated; then
-    unset OPENCODE_PASSWORD
-else
-    export OPENCODE_PASSWORD="${SANDBURG_TOKEN}"
-fi
+# No password: OpenCode is behind the gate (see common.sh), and it would
+# otherwise read one from OPENCODE_PASSWORD.
+unset OPENCODE_PASSWORD
 
 # --- Sessions, API keys and settings on the volume ---------------------------
 # Linked instead of changing XDG_* so the programs the agent starts from its
@@ -86,6 +78,5 @@ if ! git rev-parse --verify -q HEAD > /dev/null 2>&1; then
 fi
 
 # "serve" runs OpenCode's server, including its web UI, in the foreground
-# instead of as a background service. Behind the gate with Tailscale, else
-# password-protected on BIND_ADDR (see WEB_ADDR in common.sh).
+# instead of as a background service, behind the gate (see common.sh).
 exec /usr/local/bin/opencode serve --hostname "${WEB_ADDR}" --port 4096

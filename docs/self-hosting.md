@@ -1,11 +1,9 @@
 # Running Sandburg yourself
 
-The Sandburg also runs without RunPod, with Docker and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), either on your own machine or on a server. A server is best reached through Tailscale, exactly like a pod; without Tailscale, through an SSH tunnel or directly inside a private network (intranet or VPN). All of them use `docker-compose.yml` from this repository.
+The Sandburg also runs without RunPod, with Docker and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html): on your own machine, or on a GPU server that joins your tailnet like a pod. Both use `docker-compose.yml` from this repository.
 
 - [On your own machine](#on-your-own-machine)
-- [On a server with Tailscale (recommended)](#on-a-server-with-tailscale-recommended)
-- [On a server through an SSH tunnel](#on-a-server-through-an-ssh-tunnel)
-- [On a server in a private network](#on-a-server-in-a-private-network)
+- [On a server with Tailscale](#on-a-server-with-tailscale)
 - [Switching the plugin](#switching-the-plugin)
 
 ## On your own machine
@@ -19,8 +17,8 @@ docker compose up -d
 # Files:   http://localhost:8090                 (user sandburg, password = token)
 # Desktop: http://localhost:6080/vnc.html
 # ComfyUI: http://localhost:8188
-# OpenCode: http://localhost:4096                (with ENABLE_OPENCODE=1, user opencode)
-# Terminal: http://localhost:7681                (with ENABLE_TERMINAL=1 + TERMINAL_PASSWORD)
+# OpenCode: http://localhost:4096                (with ENABLE_OPENCODE=1)
+# Terminal: http://localhost:7681                (with ENABLE_TERMINAL=1)
 ```
 
 To build the image yourself instead, run `docker compose up -d --build`. Run `pull` explicitly when you want the GHCR image: if the image is missing locally, `up` builds it instead of pulling it. Set `SANDBURG_IMAGE` in `.env` to use a different image or tag.
@@ -29,74 +27,24 @@ For your own OpenCode settings, such as an extra LLM provider, copy `opencode.js
 
 `docker compose up` reads `.env` through `env_file`, with or without `-d`. After changing `.env`, run `docker compose up -d` again, which recreates the container. `docker compose restart` keeps the old values. Logs: `docker compose logs -f`.
 
-By default the ports are only published on `127.0.0.1` (see [On a server in a private network](#on-a-server-in-a-private-network) to change that), and the volume is the `workspace/` folder next to `docker-compose.yml`.
+The ports are only published on `127.0.0.1`, and the volume is the `workspace/` folder next to `docker-compose.yml`. The web interfaces have no passwords: being on the same machine is the login, as the tailnet is on a pod. That also means every user account on the machine can open them, including the desktop and the web terminal (a root shell in the container). Run it this way only on a machine you don't share; on a shared one, use Tailscale (below) and leave the machine out of it.
 
 The GPUs are passed in through [CDI](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html) (`nvidia.com/gpu=all`). This needs Docker 25 or newer and the CDI spec of the NVIDIA Container Toolkit, which recent versions generate on their own: `nvidia-ctk cdi list` should list `nvidia.com/gpu=all`, otherwise create it with `sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml`. With the older `driver: nvidia` reservation, a host with cgroup v2 and the systemd cgroup driver takes the GPU away from the container on every `systemctl daemon-reload` (e.g. after package updates), and Blender, ComfyUI and `nvidia-smi` then fail with `Failed to initialize NVML: Unknown Error`. CDI avoids that. If the driver is updated, the spec has to be regenerated.
 
-## On a server with Tailscale (recommended)
+## On a server with Tailscale
 
-On a GPU server, the container can join your tailnet just like a pod. Start it as [on your own machine](#on-your-own-machine), with the repository and `.env` on the server, but set a Tailscale auth key in `.env`:
+On a GPU server, the container joins your tailnet just like a pod. Start it as [on your own machine](#on-your-own-machine), with the repository and `.env` on the server, but set a Tailscale auth key in `.env`:
 
 ```bash
 TS_AUTHKEY=tskey-auth-...   # Reusable + Ephemeral, see .env.example
 TS_HOSTNAME=sandburg-server # a different name if you also run a pod
 ```
 
-Tailscale only makes outgoing connections, so the server needs no open port and no firewall rule. Everything is then reachable as on a pod: the dashboard at `http://sandburg-server`, the other interfaces at `http://sandburg-server:<port>`, including ComfyUI. As on a pod, the web interfaces need no password: your tailnet is the login, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls).
+Tailscale only makes outgoing connections, so the server needs no open port and no firewall rule. Everything is then reachable as on a pod: the dashboard at `http://sandburg-server`, the other interfaces at `http://sandburg-server:<port>`. As on a pod, the web interfaces need no password: your tailnet is the login, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls).
 
-With Tailscale, only MCP (9090) and the file server (8090) remain reachable through the ports docker compose publishes, both protected by the token. The web interfaces are only reachable through the tailnet: they listen on `127.0.0.2` inside the container, behind a gate that only Tailscale reaches. Leave `PUBLISH_ADDR` empty, so 9090 and 8090 stay on the server's `127.0.0.1`. The container log notes that `BIND_ADDR=0.0.0.0` lets those two listen beyond localhost; under docker compose that is what publishes them.
+By default the container also listens on all its interfaces, so that docker compose can publish the ports on the server's `127.0.0.1`. Everyone with an account on the server could then open the web interfaces there, or through the container's Docker address. On a server you share, set `BIND_ADDR=127.0.0.1` in `.env`: the services then only listen where Tailscale reaches them, and the published ports stay unused.
 
 In the plugin, the address is the Tailscale name (`TS_HOSTNAME`) and the token is the server's.
-
-## On a server through an SSH tunnel
-
-On a GPU server you can reach over SSH, start the container exactly as [on your own machine](#on-your-own-machine), with the repository and `.env` on the server. The ports stay on the server's `127.0.0.1`, and an SSH tunnel forwards them to your machine:
-
-```bash
-ssh -N -L 9090:127.0.0.1:9090 -L 8090:127.0.0.1:8090 \
-       -L 6080:127.0.0.1:6080 -L 8188:127.0.0.1:8188 -L 4096:127.0.0.1:4096 \
-       -L 7681:127.0.0.1:7681 -L 8080:127.0.0.1:8080 user@server
-```
-
-Or once in `~/.ssh/config`, then `ssh -N sandburg-server`:
-
-```
-Host sandburg-server
-    HostName server.example.com
-    User user
-    LocalForward 9090 127.0.0.1:9090
-    LocalForward 8090 127.0.0.1:8090
-    LocalForward 6080 127.0.0.1:6080
-    LocalForward 8188 127.0.0.1:8188
-    LocalForward 4096 127.0.0.1:4096
-    LocalForward 7681 127.0.0.1:7681
-    LocalForward 8080 127.0.0.1:8080
-```
-
-While the tunnel is open, everything is reachable at the same `localhost` addresses as with a local container. Only 9090 (MCP) and 8090 (files) are needed for Claude Code. 6080 and 8188 are for the desktop and the ComfyUI web UI in your browser, 4096 for OpenCode, 7681 for the web terminal, 8080 for the dashboard.
-
-The address in the plugin is therefore `127.0.0.1`, but the token is the **server's**: `SANDBURG_TOKEN` from the `.env` on the server, or `workspace/.sandburg-token` there if you left it empty. The token in a `.env` on your own machine does not apply. With the wrong token, all MCP servers fail with HTTP 401. To read it on the server:
-
-```bash
-ssh sandburg-server 'cd sandburg && grep "^SANDBURG_TOKEN=" .env || cat workspace/.sandburg-token'
-```
-
-## On a server in a private network
-
-If your machine can reach the server directly, e.g. because the server is in an institute's intranet and you dial into it via VPN, you can skip the tunnel and publish the ports on the server's intranet address. In the `.env` on the server:
-
-```bash
-PUBLISH_ADDR=10.8.0.5   # the server's intranet IP; 0.0.0.0 = all interfaces
-DASHBOARD_HOST=10.8.0.5 # so the dashboard's links point to the server, not to localhost
-```
-
-Then `docker compose up -d`, and everything is reachable at `http://10.8.0.5:9090/...`, `:8090`, `:6080/vnc.html`, `:4096` and `:7681`. `PUBLISH_ADDR` covers MCP, files, noVNC, OpenCode and the web terminal, which are protected by `SANDBURG_TOKEN` (OpenCode too), the VNC password and `TERMINAL_PASSWORD`. Everyone in that network can reach these ports, in an institute's intranet possibly thousands of people, so use a long `SANDBURG_TOKEN`. The connection is plain HTTP: the VPN encrypts the way from your machine into the intranet, but not inside it. The VNC password is limited to 8 characters by VNC itself.
-
-ComfyUI (8188) always stays on `127.0.0.1`. It has no authentication: anyone who reaches the port could run workflows and install custom nodes, i.e. run code in the container. Claude Code doesn't need the port (it talks to ComfyUI through MCP), only the web UI in your browser does. Forward just that port with `ssh -N -L 8188:127.0.0.1:8188 user@server`.
-
-If the server has a firewall (e.g. `ufw`), note that Docker publishes ports past it through its own iptables rules. Binding to the intranet IP instead of `0.0.0.0` is what keeps the ports off a public interface.
-
-In the plugin, the address is then the server's intranet IP (or a hostname that resolves to it) and the token is the server's.
 
 ## Switching the plugin
 
@@ -107,8 +55,6 @@ Under `/plugin` → **Installed** → *sandburg* → **Configure options** (or `
 | Pod | its Tailscale name (`TS_HOSTNAME`, default `sandburg`) | the pod's token (`SANDBURG_TOKEN` on RunPod, or `/workspace/.sandburg-token` on the pod) |
 | Local container | `127.0.0.1` | `SANDBURG_TOKEN` from your `.env` (or `workspace/.sandburg-token` if you left it empty) |
 | Server with Tailscale | its Tailscale name (`TS_HOSTNAME`) | `SANDBURG_TOKEN` from the server's `.env` (or `workspace/.sandburg-token` on the server) |
-| Server through an SSH tunnel | `127.0.0.1` | `SANDBURG_TOKEN` from the server's `.env` (or `workspace/.sandburg-token` on the server) |
-| Server in a private network | the server's intranet IP (`PUBLISH_ADDR`) | same as with Tailscale |
 
 In the VS Code extension, `/plugin` is not available. There, set the values in a terminal instead, e.g. for the local container (run in the repository, takes the token from `.env`):
 

@@ -45,31 +45,21 @@ if [[ ! "${SANDBURG_TOKEN}" =~ ^[A-Za-z0-9._~-]{16,}$ ]]; then
 fi
 export SANDBURG_TOKEN
 
-# --- Web terminal: on only with valid settings -------------------------------
-# Decided once here: with invalid settings the terminal is switched off for
-# everything that follows (start script, dashboard, summary) instead of failing
-# the whole pod. Only exactly "1" turns it on, because enabled() treats unset
-# as on and the terminal must default to off. The password is never logged.
-# With Tailscale the terminal is behind the gate and needs no password.
-if [ "${ENABLE_TERMINAL:-0}" = 1 ]; then
-    if gated; then
-        if [ -n "${TERMINAL_PASSWORD:-}" ]; then
-            log "TERMINAL_PASSWORD is not used with Tailscale: the tailnet is the login"
-        fi
-    elif [ -z "${TERMINAL_PASSWORD:-}" ]; then
-        log "ERROR: ENABLE_TERMINAL=1 but TERMINAL_PASSWORD is not set – web terminal stays off"
-        ENABLE_TERMINAL=0
-    elif [ "${#TERMINAL_PASSWORD}" -lt 12 ]; then
-        log "ERROR: TERMINAL_PASSWORD is too short (at least 12 characters) – web terminal stays off"
-        ENABLE_TERMINAL=0
-    elif [[ "${TERMINAL_USER:-sandburg}" == *:* ]]; then
-        log "ERROR: TERMINAL_USER must not contain ':' – web terminal stays off"
-        ENABLE_TERMINAL=0
-    fi
-else
-    ENABLE_TERMINAL=0
-fi
+# --- Web terminal ------------------------------------------------------------
+# Decided once here for everything that follows (start script, gate, dashboard,
+# summary). Only exactly "1" turns it on, because enabled() treats unset as on
+# and the terminal must default to off.
+[ "${ENABLE_TERMINAL:-0}" = 1 ] || ENABLE_TERMINAL=0
 export ENABLE_TERMINAL
+
+# --- Settings that no longer exist -------------------------------------------
+# The web interfaces lost their passwords (they are behind the gate, see
+# common.sh), and docker compose only publishes on 127.0.0.1.
+for name in VNC_PASSWORD TERMINAL_PASSWORD TERMINAL_USER PUBLISH_ADDR DASHBOARD_HOST; do
+    if [ -n "${!name:-}" ]; then
+        log "NOTE: ${name} is no longer used and is ignored"
+    fi
+done
 
 # --- ComfyUI -----------------------------------------------------------------
 # Inputs and outputs live under projects/comfyui so the file server serves
@@ -121,12 +111,9 @@ jq "${filter}" /opt/sandburg/mcp-proxy.template.json > /run/sandburg/mcp-proxy.j
 mcp-proxy -config /run/sandburg/mcp-proxy.json -check-config
 
 # --- Address of the web interfaces (dashboard links, summary) ---------------
-# The tailnet name with Tailscale, otherwise localhost: docker compose publishes
-# the same ports, also through an SSH tunnel. DASHBOARD_HOST overrides it, e.g.
-# with an intranet IP when PUBLISH_ADDR is set.
-if [ -n "${DASHBOARD_HOST:-}" ]; then
-    web_host="${DASHBOARD_HOST}"
-elif [ -n "${TS_AUTHKEY:-}" ]; then
+# The tailnet name with Tailscale, otherwise localhost: a local container,
+# whose ports docker compose publishes on the same numbers.
+if [ -n "${TS_AUTHKEY:-}" ]; then
     web_host="${TS_HOSTNAME:-sandburg}"
 else
     web_host=localhost
@@ -162,12 +149,7 @@ is_loopback() {
     esac
 }
 if ! is_loopback "${BIND_ADDR}"; then
-    if gated; then
-        # The web interfaces stay behind the gate; only the token-protected ones move
-        log "NOTE: BIND_ADDR=${BIND_ADDR}: the MCP proxy and the file server (both token-protected) also listen beyond localhost. Under docker compose that is what publishes them; on a pod leave BIND_ADDR at 127.0.0.1."
-    else
-        log "WARNING: BIND_ADDR=${BIND_ADDR}: all services listen beyond localhost, including ComfyUI, which has no authentication. Only meant for docker compose, which publishes the ports on 127.0.0.1 by default; on a pod leave BIND_ADDR at 127.0.0.1 and never expose ports."
-    fi
+    log "WARNING: BIND_ADDR=${BIND_ADDR}: MCP, the file server and the gate in front of the web interfaces, which have no passwords, listen beyond localhost. Only meant for docker compose, which publishes the ports on the host's 127.0.0.1; on a pod leave BIND_ADDR at 127.0.0.1 and never expose ports."
 fi
 
 # --- Summary in the container log --------------------------------------------
@@ -201,27 +183,15 @@ servers="$(jq -r '.mcpServers | to_entries[] | select(.value.command != "/usr/lo
         echo " Dashboard (all services): ${dashboard_url}"
     fi
     echo " Files (browser/WebDAV): http://${host}:8090  user: sandburg, password: token"
-    if gated; then
-        echo " Desktop (noVNC): http://${host}:6080/vnc.html"
-    else
-        echo " Desktop (noVNC): http://${host}:6080/vnc.html  password in ${WORKSPACE}/.vnc-password"
-    fi
+    echo " Desktop (noVNC): http://${host}:6080/vnc.html"
     if enabled ENABLE_COMFYUI; then
         echo " ComfyUI web UI: http://${host}:8188"
     fi
     if enabled ENABLE_OPENCODE; then
-        if gated; then
-            echo " OpenCode (agent in the browser): http://${host}:4096"
-        else
-            echo " OpenCode (agent in the browser): http://${host}:4096  user: opencode, password: token"
-        fi
+        echo " OpenCode (agent in the browser): http://${host}:4096"
     fi
     if enabled ENABLE_TERMINAL; then
-        if gated; then
-            echo " Web terminal (zsh, root): http://${host}:7681"
-        else
-            echo " Web terminal (zsh, root): http://${host}:7681  user: ${TERMINAL_USER:-sandburg}, password: TERMINAL_PASSWORD"
-        fi
+        echo " Web terminal (zsh, root): http://${host}:7681"
     fi
     if enabled ENABLE_VOICE; then
         echo " Voice: set up on first start (log: /var/log/sandburg/voice-setup.log)"

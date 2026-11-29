@@ -12,7 +12,7 @@ enabled ENABLE_DASHBOARD || idle "Dashboard disabled (ENABLE_DASHBOARD=0)"
 [ -s /run/sandburg/mafl-config.yml ] || { log "config /run/sandburg/mafl-config.yml missing"; exit 1; }
 ln -sf /run/sandburg/mafl-config.yml /opt/mafl/data/config.yml
 
-# Behind the gate with Tailscale, else on BIND_ADDR (see WEB_ADDR in common.sh)
+# Behind the gate (see common.sh)
 cd /opt/mafl
 export HOST="${WEB_ADDR}" PORT=80
 exec node server/index.mjs

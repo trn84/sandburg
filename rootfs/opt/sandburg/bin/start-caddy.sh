@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Gate for the web interfaces when Tailscale is on (see gated() in common.sh):
-# Caddy listens on their usual ports on 127.0.0.1, which Tailscale forwards into
-# the tailnet, and passes requests to the interfaces on 127.0.0.2, which it
-# does not. Only requests addressed to the pod itself get through: the tailnet
-# name (also as sandburg-1 and with the MagicDNS suffix), an IP address,
-# localhost or DASHBOARD_HOST. A web page that points its own domain at the pod
-# (DNS rebinding) sends its own name and gets 403, so the interfaces can do
-# without passwords.
+# Gate for the web interfaces (see common.sh): Caddy listens on their usual
+# ports on BIND_ADDR (127.0.0.1 on a pod, which Tailscale forwards into the
+# tailnet; 0.0.0.0 under docker compose, which publishes them on the host's
+# 127.0.0.1) and passes requests to the interfaces on WEB_ADDR (127.0.0.2).
+# Only requests addressed to the Sandburg itself get through: the tailnet name
+# (also as sandburg-1 and with the MagicDNS suffix), an IP address or
+# localhost. A web page that points its own domain at the Sandburg (DNS
+# rebinding) sends its own name and gets 403, so the interfaces can do without
+# passwords.
 set -euo pipefail
 LOG_TAG=caddy
 # shellcheck source=common.sh
 source /opt/sandburg/bin/common.sh
-gated || idle "Tailscale off – the web interfaces use their own passwords, no gate needed"
 
 name="${TS_HOSTNAME:-sandburg}"
 if [[ ! "${name}" =~ ^[A-Za-z0-9-]+$ ]]; then
@@ -19,9 +19,6 @@ if [[ ! "${name}" =~ ^[A-Za-z0-9-]+$ ]]; then
     exit 1
 fi
 hosts="${name}(-[0-9]+)?(\\.[a-z0-9-]+\\.ts\\.net)?|localhost|[0-9.]+|\\[?[0-9a-f:]+\\]?"
-if [ -n "${DASHBOARD_HOST:-}" ]; then
-    hosts+="|$(sed 's/[][\.*^$?+(){}|]/\\&/g' <<< "${DASHBOARD_HOST}")"
-fi
 
 # port:flag – no flag = always on. Must match the interfaces that listen on
 # WEB_ADDR (start-mafl.sh, start-novnc.sh, start-comfyui.sh, start-opencode.sh,
@@ -39,7 +36,7 @@ for entry in 80:ENABLE_DASHBOARD 6080: 8188:ENABLE_COMFYUI 4096:ENABLE_OPENCODE 
     fi
     sites+="
 http://:${port} {
-	bind 127.0.0.1
+	bind ${BIND_ADDR}
 	import gate
 	reverse_proxy ${WEB_ADDR}:${port}
 }
@@ -66,5 +63,5 @@ EOF
 export XDG_CONFIG_HOME=/run/sandburg/caddy XDG_DATA_HOME=/run/sandburg/caddy
 caddy fmt --overwrite "${config}"
 caddy validate --config "${config}" --adapter caddyfile > /dev/null
-log "Gate for ports $(grep -o 'http://:[0-9]*' "${config}" | cut -d: -f3 | tr '\n' ' ')-> ${WEB_ADDR}"
+log "Gate on ${BIND_ADDR} for ports $(grep -o 'http://:[0-9]*' "${config}" | cut -d: -f3 | tr '\n' ' ')-> ${WEB_ADDR}"
 exec caddy run --config "${config}" --adapter caddyfile

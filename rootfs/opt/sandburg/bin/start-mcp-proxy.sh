@@ -22,7 +22,7 @@ check() {
         enabled ENABLE_BLENDER && check blender 9876 &
         enabled ENABLE_FREECAD && check freecad 9875 &
         # ComfyUI itself, not the gate in front of it
-        enabled ENABLE_COMFYUI && check comfyui 8188 "${WEB_LOCAL}" &
+        enabled ENABLE_COMFYUI && check comfyui 8188 "${WEB_ADDR}" &
         wait
     } &
 )

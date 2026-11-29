@@ -9,24 +9,17 @@ log() {
     printf '[%s] [%s] %s\n' "$(date +%H:%M:%S)" "${LOG_TAG:-sandburg}" "$*"
 }
 
-# --- Web interfaces behind a gate when Tailscale is on -----------------------
-# Tailscale's userspace mode forwards every port on 127.0.0.1 into the tailnet,
-# but nothing on 127.0.0.2. With Tailscale, the web interfaces (dashboard,
-# noVNC, ComfyUI, OpenCode, terminal) therefore listen on 127.0.0.2, and Caddy
-# (start-caddy.sh) takes their usual ports on 127.0.0.1 and blocks requests for
-# foreign host names (DNS rebinding). The tailnet is the login, so they need no
-# password of their own. Without Tailscale (docker compose, intranet) they
-# listen on BIND_ADDR with their passwords as before. MCP (9090) and the file
-# server (8090) always keep the token.
-gated() { [ -n "${TS_AUTHKEY:-}" ]; }
-if gated; then
-    WEB_ADDR=127.0.0.2 # where the web interfaces listen
-    WEB_LOCAL=127.0.0.2 # where to reach them from inside the container
-else
-    WEB_ADDR="${BIND_ADDR:-127.0.0.1}"
-    WEB_LOCAL=127.0.0.1
-fi
-export WEB_ADDR WEB_LOCAL
+# --- Web interfaces behind a gate ------------------------------------------
+# The web interfaces (dashboard, noVNC, ComfyUI, OpenCode, terminal) have no
+# password of their own. They listen on 127.0.0.2, which Tailscale's userspace
+# mode does not forward into the tailnet (it forwards 127.0.0.1) and docker
+# compose does not publish. Caddy (start-caddy.sh) takes their usual ports on
+# BIND_ADDR and only passes requests addressed to the Sandburg itself, which
+# blocks DNS rebinding. So the login is the tailnet, or being on the same
+# machine for a local container. MCP (9090) and the file server (8090) keep
+# the token.
+WEB_ADDR=127.0.0.2
+export WEB_ADDR
 
 # true if the variable is 1/true/yes/on (unset = on)
 enabled() {

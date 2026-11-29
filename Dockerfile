@@ -149,7 +149,7 @@ RUN curl -fsSL "https://github.com/sigoden/dufs/releases/download/v${DUFS_VERSIO
         | tar -xz -C /usr/local/bin dufs \
     && dufs --version
 
-# --- Caddy (gate for the web interfaces when Tailscale is on) -----------------
+# --- Caddy (gate for the web interfaces, see common.sh) -----------------------
 # Checked against the SHA-512 from the release's checksums.txt.
 RUN curl -fsSL -o /tmp/caddy.tar.gz "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz" \
     && echo "${CADDY_SHA512}  /tmp/caddy.tar.gz" | sha512sum -c - \
