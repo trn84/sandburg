@@ -17,7 +17,7 @@ done
 # container falls back to its defaults, e.g. a generated token.
 known_vars=" SANDBURG_TOKEN SANDBURG_PROJECTS TS_AUTHKEY TS_HOSTNAME
     ENABLE_BLENDER ENABLE_FREECAD ENABLE_KICAD ENABLE_BUILD123D ENABLE_INKSCAPE ENABLE_BROWSER
-    ENABLE_OPENMODELICA ENABLE_NGSPICE ENABLE_COMFYUI ENABLE_VOICE ENABLE_OPENCODE ENABLE_DASHBOARD "
+    ENABLE_OPENMODELICA ENABLE_NGSPICE ENABLE_COMFYUI ENABLE_VOICE ENABLE_OPENCODE ENABLE_DASHBOARD ENABLE_TERMINAL "
 known_vars="${known_vars//$'\n'/ }"
 while IFS= read -r name; do
     case "${known_vars}" in *" ${name} "*) continue ;; esac
@@ -44,6 +44,27 @@ if [[ ! "${SANDBURG_TOKEN}" =~ ^[A-Za-z0-9._~-]{16,}$ ]]; then
     exit 1
 fi
 export SANDBURG_TOKEN
+
+# --- Web terminal: on only with valid settings -------------------------------
+# Decided once here: with invalid settings the terminal is switched off for
+# everything that follows (start script, dashboard, summary) instead of failing
+# the whole pod. Only exactly "1" turns it on, because enabled() treats unset
+# as on and the terminal must default to off. The password is never logged.
+if [ "${ENABLE_TERMINAL:-0}" = 1 ]; then
+    if [ -z "${TERMINAL_PASSWORD:-}" ]; then
+        log "ERROR: ENABLE_TERMINAL=1 but TERMINAL_PASSWORD is not set – web terminal stays off"
+        ENABLE_TERMINAL=0
+    elif [ "${#TERMINAL_PASSWORD}" -lt 12 ]; then
+        log "ERROR: TERMINAL_PASSWORD is too short (at least 12 characters) – web terminal stays off"
+        ENABLE_TERMINAL=0
+    elif [[ "${TERMINAL_USER:-sandburg}" == *:* ]]; then
+        log "ERROR: TERMINAL_USER must not contain ':' – web terminal stays off"
+        ENABLE_TERMINAL=0
+    fi
+else
+    ENABLE_TERMINAL=0
+fi
+export ENABLE_TERMINAL
 
 # --- ComfyUI -----------------------------------------------------------------
 # Inputs and outputs live under projects/comfyui so the file server serves
@@ -160,6 +181,9 @@ servers="$(jq -r '.mcpServers | to_entries[] | select(.value.command != "/usr/lo
     fi
     if enabled ENABLE_OPENCODE; then
         echo " OpenCode (agent in the browser): http://${host}:4096  user: opencode, password: token"
+    fi
+    if enabled ENABLE_TERMINAL; then
+        echo " Web terminal (zsh, root): http://${host}:7681  user: ${TERMINAL_USER:-sandburg}, password: TERMINAL_PASSWORD"
     fi
     if enabled ENABLE_VOICE; then
         echo " Voice: set up on first start (log: /var/log/sandburg/voice-setup.log)"
