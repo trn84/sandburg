@@ -8,7 +8,8 @@ echo
 echo "== Listening ports"
 # The web interfaces show up twice: the gate (Caddy) on BIND_ADDR and the
 # interface itself on 127.0.0.2.
-ss -ltnp 2> /dev/null | awk 'NR==1 || /:(80|9090|8090|9876|9875|8188|5900|6080|4096|7681)\b/'
+# No \b: the image's awk is mawk, which does not know it.
+ss -ltnp 2> /dev/null | awk 'NR==1 || /:(80|9090|8090|9876|9875|8188|5900|6080|4096|7681)([^0-9]|$)/'
 echo
 echo "== MCP proxy"
 curl -fsS http://127.0.0.1:9090/_readyz 2> /dev/null || curl -fsS "http://${BIND_ADDR:-127.0.0.1}:9090/_readyz" || echo "proxy not reachable"
