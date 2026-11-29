@@ -54,7 +54,7 @@ PORTS = [
     (629, ":6080", "noVNC desktop", "watch Blender, FreeCAD and the browser, step in", "VNC", False),
     (689, ":8188", "ComfyUI web UI", "build and run workflows by hand", "HTTP", False),
     (749, ":4096", "OpenCode web UI", "agent on the pod for any LLM, with all MCP servers", "HTTP", True),
-    (809, ":7681", "ttyd web terminal", "zsh as root on the pod, with its own password", "HTTP", True),
+    (809, ":7681", "ttyd web terminal", "zsh as root on the pod, off by default", "HTTP", True),
 ]
 
 
@@ -94,7 +94,8 @@ def build(t):
         "Inkscape, ComfyUI, the browser and voice. The tailnet also reaches the file server on "
         "port 8090, the dashboard on 80, the noVNC desktop on 6080, the ComfyUI web UI on 8188 "
         "and, optionally, the OpenCode web UI on 4096, an agent on the pod for any LLM that uses "
-        "the same MCP servers, and a web terminal on 7681.</desc>"
+        "the same MCP servers, and a web terminal on 7681. The file server needs the token; the "
+        "web interfaces sit behind a Caddy gate and need no password.</desc>"
     )
     o.append("<defs>")
     for name, color in (("a-teal", t["teal"]), ("a-muted", t["muted"])):
@@ -186,6 +187,8 @@ def build(t):
 
     # Ports
     o.append(text(450, 474, "ALSO IN THE TAILNET", 11, t["muted"], 700, extra=' letter-spacing="1.5"'))
+    o.append(text(1156, 474, "files with the token · web interfaces behind a Caddy gate, no password", 12,
+                  t["muted"], anchor="end"))
     for yc, port, name, detail, _, optional in PORTS:
         dash = (f' stroke="{t["muted"]}" stroke-width="1.2" stroke-dasharray="5 4"'
                 if optional else "")

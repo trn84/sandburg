@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 880" width="1200" height="880" role="img" aria-labelledby="title desc">
 <title id="title">Sandburg architecture</title>
-<desc id="desc">Claude Code with the sandburg plugin on your machine connects through Tailscale to the GPU pod. There, mcp-proxy on port 9090 routes /service/mcp with a bearer token to the MCP servers for Blender, FreeCAD, build123d, KiCad, ngspice, OpenModelica, Inkscape, ComfyUI, the browser and voice. The tailnet also reaches the file server on port 8090, the dashboard on 80, the noVNC desktop on 6080, the ComfyUI web UI on 8188 and, optionally, the OpenCode web UI on 4096, an agent on the pod for any LLM that uses the same MCP servers, and a web terminal on 7681.</desc>
+<desc id="desc">Claude Code with the sandburg plugin on your machine connects through Tailscale to the GPU pod. There, mcp-proxy on port 9090 routes /service/mcp with a bearer token to the MCP servers for Blender, FreeCAD, build123d, KiCad, ngspice, OpenModelica, Inkscape, ComfyUI, the browser and voice. The tailnet also reaches the file server on port 8090, the dashboard on 80, the noVNC desktop on 6080, the ComfyUI web UI on 8188 and, optionally, the OpenCode web UI on 4096, an agent on the pod for any LLM that uses the same MCP servers, and a web terminal on 7681. The file server needs the token; the web interfaces sit behind a Caddy gate and need no password.</desc>
 <defs>
 <marker id="a-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#1A8FA0"/></marker>
 <marker id="a-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#86695A"/></marker>
@@ -105,6 +105,7 @@
 <rect x="930" y="435" width="18" height="12" rx="3" fill="none" stroke="#86695A" stroke-width="1.2" stroke-dasharray="3 2"/>
 <text x="956" y="445" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#86695A" text-anchor="start">off by default</text>
 <text x="450" y="474" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#86695A" text-anchor="start" letter-spacing="1.5">ALSO IN THE TAILNET</text>
+<text x="1156" y="474" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#86695A" text-anchor="end">files with the token · web interfaces behind a Caddy gate, no password</text>
 <rect x="450" y="484" width="706" height="50" rx="10" fill="#E1F1F3"/>
 <text x="470" y="514" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="15" font-weight="700" fill="#1A8FA0" text-anchor="start">:8090</text>
 <text x="536" y="514" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#3D2416" text-anchor="start">dufs file server</text>
@@ -128,7 +129,7 @@
 <rect x="450" y="784" width="706" height="50" rx="10" fill="#E1F1F3" stroke="#86695A" stroke-width="1.2" stroke-dasharray="5 4"/>
 <text x="470" y="814" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="15" font-weight="700" fill="#1A8FA0" text-anchor="start">:7681</text>
 <text x="536" y="814" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#3D2416" text-anchor="start">ttyd web terminal</text>
-<text x="716" y="814" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#86695A" text-anchor="start">zsh as root on the pod, with its own password</text>
+<text x="716" y="814" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#86695A" text-anchor="start">zsh as root on the pod, off by default</text>
 <line x1="304" y1="112" x2="448" y2="112" stroke="#1A8FA0" stroke-width="2" marker-end="url(#a-teal)"/>
 <rect x="360.2" y="102" width="33.6" height="20" rx="10" fill="#FFFFFF" stroke="#1A8FA0" stroke-width="1.5"/>
 <text x="377.0" y="116" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="600" fill="#1A8FA0" text-anchor="middle">MCP</text>

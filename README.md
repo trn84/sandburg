@@ -12,7 +12,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
-    <img src="assets/architecture.svg" alt="Architecture: Claude Code with the sandburg plugin on your machine connects through Tailscale to mcp-proxy on port 9090 of the GPU pod, which routes to the MCP servers for Blender, FreeCAD, build123d, KiCad, ngspice, OpenModelica, Inkscape, ComfyUI, the browser and voice. The tailnet also reaches the file server (8090), the noVNC desktop (6080), the ComfyUI web UI (8188) and, optionally, the OpenCode web UI (4096), an agent on the pod for any LLM that uses the same MCP servers.">
+    <img src="assets/architecture.svg" alt="Architecture: Claude Code with the sandburg plugin on your machine connects through Tailscale to mcp-proxy on port 9090 of the GPU pod, which routes to the MCP servers for Blender, FreeCAD, build123d, KiCad, ngspice, OpenModelica, Inkscape, ComfyUI, the browser and voice. The tailnet also reaches the file server (8090), the noVNC desktop (6080), the ComfyUI web UI (8188), the dashboard (80) and, optionally, the OpenCode web UI (4096), an agent on the pod for any LLM that uses the same MCP servers, and a web terminal (7681). The web interfaces sit behind a Caddy gate and need no password; the file server needs the token.">
   </picture>
 </p>
 
@@ -192,7 +192,7 @@ Also:
 |---|---|---|
 | `TS_AUTHKEY` | – | Tailscale auth key; empty = Tailscale off |
 | `TS_HOSTNAME` | `sandburg` | Name in the tailnet |
-| `SANDBURG_TOKEN` | generated | Token for the MCP proxy, the file server and OpenCode. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -` |
+| `SANDBURG_TOKEN` | generated | Token for the MCP proxy and the file server. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -` |
 | `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_COMFYUI`, `_DASHBOARD` | `1` | Disable individual services (`0`) |
 | `ENABLE_VOICE`, `ENABLE_OPENCODE`, `ENABLE_TERMINAL` | `0` | Enable optional services (`1`) |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |
@@ -250,7 +250,7 @@ Locally: `sandburg status` checks whether the pod is reachable and the token is 
 4. Add it to the plugin (`plugin/.claude-plugin/plugin.json`).
 5. Add it to `SERVICES` in `assets/architecture.py` and run the script to update the diagram.
 
-If the service depends on a GUI application, also add a startup script and a `[program:…]` block in `supervisord.conf`.
+If the service depends on a GUI application, also add a startup script and a `[program:…]` block in `supervisord.conf`. A web interface listens on `WEB_ADDR` (`127.0.0.2`) and gets its port in `rootfs/opt/sandburg/bin/start-caddy.sh` (the gate) and in `docker-compose.yml`.
 
 ## Running locally or on your own server
 
