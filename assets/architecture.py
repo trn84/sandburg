@@ -27,10 +27,10 @@ THEMES = {
 SANS = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
 
-W, H = 1200, 760
-LEFT = (24, 30, 300, 706)
-BAND = (344, 30, 66, 706)
-POD = (430, 30, 746, 706)
+W, H = 1200, 880
+LEFT = (24, 30, 300, 826)
+BAND = (344, 30, 66, 826)
+POD = (430, 30, 746, 826)
 BAND_X = BAND[0] + BAND[2] / 2
 
 SERVICES = [
@@ -50,9 +50,11 @@ SERVICES = [
 PORTS = [
     # y center, port, name, detail, protocol, optional
     (509, ":8090", "dufs file server", "/workspace/projects over HTTP and WebDAV, on the volume", "HTTP", False),
-    (569, ":6080", "noVNC desktop", "watch Blender, FreeCAD and the browser, step in", "VNC", False),
-    (629, ":8188", "ComfyUI web UI", "build and run workflows by hand", "HTTP", False),
-    (689, ":4096", "OpenCode web UI", "agent on the pod for any LLM, with all MCP servers", "HTTP", True),
+    (569, ":80", "Mafl dashboard", "landing page with a card per enabled service", "HTTP", False),
+    (629, ":6080", "noVNC desktop", "watch Blender, FreeCAD and the browser, step in", "VNC", False),
+    (689, ":8188", "ComfyUI web UI", "build and run workflows by hand", "HTTP", False),
+    (749, ":4096", "OpenCode web UI", "agent on the pod for any LLM, with all MCP servers", "HTTP", True),
+    (809, ":7681", "ttyd web terminal", "zsh as root on the pod, with its own password", "HTTP", True),
 ]
 
 
@@ -90,9 +92,9 @@ def build(t):
         "Tailscale to the GPU pod. There, mcp-proxy on port 9090 routes /service/mcp with a bearer "
         "token to the MCP servers for Blender, FreeCAD, build123d, KiCad, ngspice, OpenModelica, "
         "Inkscape, ComfyUI, the browser and voice. The tailnet also reaches the file server on "
-        "port 8090, the noVNC desktop on 6080, the ComfyUI web UI on 8188 and, optionally, the "
-        "OpenCode web UI on 4096, an agent on the pod for any LLM that uses the same MCP "
-        "servers.</desc>"
+        "port 8090, the dashboard on 80, the noVNC desktop on 6080, the ComfyUI web UI on 8188 "
+        "and, optionally, the OpenCode web UI on 4096, an agent on the pod for any LLM that uses "
+        "the same MCP servers, and a web terminal on 7681.</desc>"
     )
     o.append("<defs>")
     for name, color in (("a-teal", t["teal"]), ("a-muted", t["muted"])):
@@ -117,7 +119,7 @@ def build(t):
     o.append(rect(bx, by, bw, bh, t["band"], rx=12,
                   extra=f' fill-opacity="{t["band_op"]}" stroke="{t["teal"]}" stroke-opacity="0.5" '
                         f'stroke-width="1.5" stroke-dasharray="5 5"'))
-    cy = 310
+    cy = 370
     o.append(text(BAND_X, cy, "TAILSCALE  ·  YOUR TAILNET", 12, t["teal"], 700, anchor="middle",
                   extra=f' letter-spacing="1.5" transform="rotate(-90 {BAND_X} {cy})"'))
 
@@ -141,9 +143,10 @@ def build(t):
     o.append(rect(44, 484, 260, 50, t["card"], t["stroke"], rx=12))
     o.append(text(64, 505, "sandburg command", 15, t["text"], 700))
     o.append(text(64, 523, "or Finder, Explorer, curl", 12, t["muted"]))
-    o.append(rect(44, 544, 260, 170, t["card"], t["stroke"], rx=12))
-    o.append(text(64, 624, "Your web browser", 15, t["text"], 700))
-    o.append(text(64, 643, "desktop, ComfyUI, OpenCode", 12, t["muted"]))
+    o.append(rect(44, 544, 260, 290, t["card"], t["stroke"], rx=12))
+    o.append(text(64, 680, "Your web browser", 15, t["text"], 700))
+    o.append(text(64, 699, "dashboard, desktop, ComfyUI,", 12, t["muted"]))
+    o.append(text(64, 716, "OpenCode, terminal", 12, t["muted"]))
 
     # mcp-proxy
     o.append(rect(450, 84, 706, 56, t["orange_tint"], t["orange"], rx=10))
