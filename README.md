@@ -26,7 +26,7 @@
 | **OpenModelica** (current release, compiler `omc` without GUI) | Model and simulate physical systems in Modelica (electrical, mechanical, thermal, control) with the Modelica Standard Library, plots as images | custom server (`servers/openmodelica-mcp`) | on |
 | **ngspice** 42 | Circuit simulation: AC, transient, DC operating point, measurements, Monte Carlo and worst case, export to KiCad schematics | [SPICEBridge](https://github.com/clanker-lover/spicebridge) 1.3.0 | on |
 | **Browser** (Chromium) | Operate websites, download files straight to the pod, view your own HTML output | [Playwright MCP](https://github.com/microsoft/playwright-mcp) 0.0.83 | on |
-| **ComfyUI** | Generate images; with `ENABLE_COMFYUI_3D=1` also image-to-3D (Hunyuan3D 2.1) | [comfy-mcp](https://github.com/Comfy-Org/comfy-mcp) 0.10.0 (official) | on, 3D off |
+| **ComfyUI** | Generate images with FLUX.2 [klein] 4B (downloaded on first start) or your own models | [comfy-mcp](https://github.com/Comfy-Org/comfy-mcp) 0.10.0 (official) | on |
 | **Voice** | Speech output (English, Spanish, French, Hindi, Italian, Portuguese, Chinese), transcription and subtitles | custom server (`servers/voice-mcp`) with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and Whisper | off |
 
 Blender, FreeCAD and the browser run visibly on a virtual desktop. You can watch them in your browser via noVNC and step in when needed. A disabled service stays visible in the plugin and tells Claude how to enable it.
@@ -63,9 +63,9 @@ Tailscale runs in userspace mode and needs neither `/dev/net/tun` nor extra priv
 |---|---|
 | Container Image | `ghcr.io/<user>/sandburg:latest` |
 | Container Disk | 50 GB |
-| Volume Disk | 50 GB or more (PyTorch for ComfyUI, ComfyUI and speech models), mount path `/workspace` |
+| Volume Disk | 50 GB or more (PyTorch for ComfyUI, FLUX.2 klein with about 12.5 GB, speech models), mount path `/workspace` |
 | Expose HTTP/TCP Ports | **none**, everything goes through Tailscale |
-| Environment Variables | `TS_AUTHKEY` (ideally as a RunPod secret); optional `SANDBURG_TOKEN`, `TS_HOSTNAME`, `ENABLE_VOICE=1`, `ENABLE_COMFYUI_3D=1`, `ENABLE_OPENCODE=1` with `OPENCODE_PASSWORD` and an API key such as `OPENROUTER_API_KEY` |
+| Environment Variables | `TS_AUTHKEY` (ideally as a RunPod secret); optional `SANDBURG_TOKEN`, `TS_HOSTNAME`, `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with `OPENCODE_PASSWORD` and an API key such as `OPENROUTER_API_KEY` |
 
 After the first start the token is stored in `/workspace/.sandburg-token`, unless you set `SANDBURG_TOKEN` yourself. With a volume, the token, browser profile, projects and models persist across restarts. The Tailscale node does not, unless you set `TS_STATE_DIR`: each start joins as a new ephemeral node under the same name.
 
@@ -161,7 +161,8 @@ Also:
 |---|---|
 | `projects/blender`, `freecad`, `kicad`, `build123d`, `inkscape`, `openmodelica` | Working directories of the respective services |
 | `projects/ngspice/circuits` | One folder per ngspice circuit: netlist, raw data, schematic, KiCad export |
-| `projects/comfyui/input`, `projects/comfyui/output` | ComfyUI inputs and results (3D models under `output/mesh`) |
+| `projects/comfyui/input`, `projects/comfyui/output` | ComfyUI inputs and results |
+| `projects/comfyui/workflows` | Ready-made ComfyUI workflows (`flux2-klein-t2i.json`), restored on every start |
 | `projects/browser` | Browser downloads and screenshots |
 | `projects/audio` | Speech output, `transcripts/` |
 | `comfyui/models` | ComfyUI models (not exposed via the file server) |
@@ -176,7 +177,7 @@ Also:
 - `speak`: text of any length to WAV or MP3, with one of Kokoro's voices (`list_voices`). With `timestamps`, it also returns when each word is spoken (English only), e.g. for subtitles in sync with the speech.
 - `transcribe`: audio or video to text in any language Whisper knows, optionally as SRT subtitles.
 
-**ComfyUI 3D (`ENABLE_COMFYUI_3D=1`):** Downloads the Hunyuan3D 2.1 model (about 7.4 GB) to the volume once. ComfyUI supports it without extensions. The `3d_hunyuan3d-v2.1` template turns an image into an untextured 3D model (GLB) that you can refine in Blender.
+**Image model (`ENABLE_COMFYUI_FLUX=1`, on by default):** On first start, [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (distilled, fp8, Apache 2.0) is downloaded to the volume under `/workspace/comfyui/models` in the background: diffusion model (4.1 GB), Qwen3-4B text encoder (8 GB) and VAE. ComfyUI starts without waiting for it (log: `/var/log/sandburg/comfyui-models-setup.log`). It makes a 1024×1024 image in 4 steps. The workflow `projects/comfyui/workflows/flux2-klein-t2i.json` is ready for `run_workflow`. Set `ENABLE_COMFYUI_FLUX=0` if you only use your own models.
 
 ## Configuration (environment variables)
 
@@ -189,7 +190,8 @@ Also:
 | `SANDBURG_TOKEN` | generated | Token for the MCP proxy and file server. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -` |
 | `VNC_PASSWORD` | generated | Password for the desktop |
 | `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_COMFYUI`, `_VNC`, `_FILES` | `1` | Disable individual services (`0`) |
-| `ENABLE_VOICE`, `ENABLE_COMFYUI_3D`, `ENABLE_OPENCODE` | `0` | Enable optional services (`1`) |
+| `ENABLE_COMFYUI_FLUX` | `1` | Download FLUX.2 klein 4B for ComfyUI (about 12.5 GB, once) |
+| `ENABLE_VOICE`, `ENABLE_OPENCODE` | `0` | Enable optional services (`1`) |
 | `OPENCODE_PASSWORD` | generated | Password for the OpenCode web UI (user `opencode`) |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |
 | `OPENCODE_CONFIG_FILE` | – | Only for `docker compose`: own OpenCode settings, e.g. `./opencode.jsonc` (see `opencode.jsonc.example`) |
@@ -218,7 +220,7 @@ Inside the container (RunPod web terminal, or `tailscale ssh` with `TS_EXTRA_ARG
 
 ```bash
 sandburg-status                         # processes, ports, proxy status, Tailscale, GPU
-tail -f /var/log/sandburg/blender.log   # or freecad.log, comfyui.log (incl. setup), voice-setup.log, opencode.log
+tail -f /var/log/sandburg/blender.log   # or freecad.log, comfyui.log (incl. setup), comfyui-models-setup.log, voice-setup.log, opencode.log
 supervisorctl -c /opt/sandburg/supervisord.conf restart blender
 ```
 

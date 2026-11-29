@@ -18,7 +18,7 @@ done
 known_vars=" SANDBURG_TOKEN SANDBURG_PROJECTS TS_AUTHKEY TS_HOSTNAME TS_EXTRA_ARGS TS_STATE_DIR
     ENABLE_BLENDER ENABLE_FREECAD ENABLE_KICAD ENABLE_BUILD123D ENABLE_INKSCAPE ENABLE_BROWSER
     ENABLE_OPENMODELICA ENABLE_NGSPICE
-    ENABLE_COMFYUI ENABLE_COMFYUI_3D ENABLE_VNC ENABLE_FILES ENABLE_VOICE ENABLE_OPENCODE
+    ENABLE_COMFYUI ENABLE_COMFYUI_FLUX ENABLE_VNC ENABLE_FILES ENABLE_VOICE ENABLE_OPENCODE
     VOICE_IDLE_MINUTES VOICE_WHISPER_MODEL VOICE_VENV "
 known_vars="${known_vars//$'\n'/ }"
 while IFS= read -r name; do
@@ -71,6 +71,10 @@ if enabled ENABLE_COMFYUI; then
         fi
         ln -s "${target}" "${comfy_dir}/${d}"
     done
+    # Ready-made workflows for run_workflow, overwritten on every start so
+    # they match the downloaded models
+    mkdir -p "${projects}/comfyui/workflows"
+    cp /opt/sandburg/comfyui/workflows/*.json "${projects}/comfyui/workflows/"
 fi
 
 # --- Proxy config: replace disabled services with a placeholder -------------
