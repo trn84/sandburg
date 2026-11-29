@@ -200,6 +200,7 @@ Also:
 | `TERMINAL_USER` | `sandburg` | Login name for the web terminal (not a Linux user: the shell runs as root) |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |
 | `OPENCODE_CONFIG_FILE` | – | Only for `docker compose`: own OpenCode settings, e.g. `./opencode.jsonc` (see `opencode.jsonc.example`) |
+| `DASHBOARD_PORT` | `8080` | Only for `docker compose`: host port for the dashboard (port 80 in the container) |
 | `BIND_ADDR` | `127.0.0.1` | Listen address of all services. `docker compose` sets `0.0.0.0` and publishes the ports on the host. Leave it on a pod: ComfyUI has no authentication |
 
 ## Security

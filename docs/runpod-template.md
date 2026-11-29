@@ -6,7 +6,7 @@ A workshop in the cloud for Claude Code: Blender, FreeCAD, KiCad, build123d, Ink
 
 Sandburg turns a RunPod GPU pod into a remote workshop for [Claude Code](https://claude.com/claude-code). The pod joins your Tailscale network, so no port is open to the internet. Your local Claude Code then works with the programs on the pod as if they were installed on your machine: it models parts in FreeCAD or build123d, renders scenes in Blender on the GPU, designs circuit boards in KiCad, simulates circuits and physical systems, and generates images with FLUX.2 [klein] in ComfyUI. The files it creates are downloaded to your machine on their own.
 
-Blender, FreeCAD and the browser run visibly on a virtual desktop, which you can watch and take over in your browser. Speech output in 10 languages with voice cloning and transcription (`ENABLE_VOICE=1`) and OpenCode, an agent in the browser for any LLM (`ENABLE_OPENCODE=1`), are optional.
+Blender, FreeCAD and the browser run visibly on a virtual desktop, which you can watch and take over in your browser. Speech output in 10 languages with voice cloning and transcription (`ENABLE_VOICE=1`) and OpenCode, an agent in the browser for any LLM (`ENABLE_OPENCODE=1`), are optional, as is a password-protected web terminal with zsh (`ENABLE_TERMINAL=1`). A dashboard at `http://sandburg` links to all of it.
 
 Source and full documentation: <https://github.com/trn84/sandburg>
 
@@ -31,7 +31,7 @@ The template reads them as `{{ RUNPOD_SECRET_ts_authkey }}` and `{{ RUNPOD_SECRE
    * **GPU:** any NVIDIA GPU. 24 GB of VRAM or more leaves room for ComfyUI and Blender at the same time.
    * **Volume:** keep the template's volume (100 GB at `/workspace`). It holds your projects, the models (about 32 GB with speech output) and the browser profile. Attach a network volume instead if your data should survive terminating the pod.
    * **Ports:** expose none. Everything goes through Tailscale.
-   * **Optional variables:** `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with an API key such as `OPENROUTER_API_KEY` (best as a secret too), `ENABLE_BLENDER=0`, `ENABLE_KICAD=0` … to switch off services you don't need, `TS_HOSTNAME` for a different name in your tailnet (default `sandburg`).
+   * **Optional variables:** `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with an API key such as `OPENROUTER_API_KEY` (best as a secret too), `ENABLE_TERMINAL=1` with a `TERMINAL_PASSWORD` of at least 12 characters (also best as a secret), `ENABLE_BLENDER=0`, `ENABLE_KICAD=0` … to switch off services you don't need, `TS_HOSTNAME` for a different name in your tailnet (default `sandburg`).
 2. Wait for the first start. PyTorch (about 8 GB) and FLUX.2 klein (about 12.5 GB) are downloaded to the volume once; later starts are fast.
 3. Connect Claude Code on your machine:
 
@@ -46,10 +46,12 @@ From any device in your tailnet you can also open:
 
 | What | Address | Login |
 |---|---|---|
+| Dashboard with links to everything below | `http://sandburg` | – |
 | Desktop with Blender, FreeCAD and the browser | `http://sandburg:6080/vnc.html` | Password in `/workspace/.vnc-password` |
 | Files | `http://sandburg:8090` | User `sandburg`, password: your token |
 | ComfyUI | `http://sandburg:8188` | – |
 | OpenCode (with `ENABLE_OPENCODE=1`) | `http://sandburg:4096` | User `opencode`, password: your token |
+| Web terminal (with `ENABLE_TERMINAL=1`) | `http://sandburg:7681` | User `sandburg` (`TERMINAL_USER`), password: `TERMINAL_PASSWORD` |
 
 **Security:** your tailnet is the boundary. Anyone who can reach the pod and has the token effectively has a shell on it, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls). Don't expose ports in RunPod: ComfyUI has no authentication.
 
@@ -64,7 +66,7 @@ In the RunPod web terminal, this shows processes, ports, the proxy, Tailscale an
 
 ```
 sandburg-status
-tail -f /var/log/sandburg/comfyui.log   # or blender.log, freecad.log, voice-setup.log, opencode.log
+tail -f /var/log/sandburg/comfyui.log   # or blender.log, freecad.log, voice-setup.log, opencode.log, mafl.log, terminal.log
 ```
 
 ## Authors
@@ -75,6 +77,7 @@ Bugra Turan
 ## Version History
 
 * 2026-11
+    * Dashboard on port 80 with a card per enabled service, optional web terminal (zsh with Powerlevel10k) on 7681
     * ComfyUI comes with FLUX.2 [klein] 4B instead of the optional Hunyuan3D image-to-3D model
     * Far fewer settings; OpenCode uses the Sandburg token as its password
     * Speech output with Qwen3-TTS instead of Kokoro: German and 9 more languages, voices from a description, voice cloning
