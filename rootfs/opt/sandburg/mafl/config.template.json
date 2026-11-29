@@ -7,41 +7,41 @@
       {
         "title": "Files",
         "description": "File server and WebDAV for /workspace/projects",
-        "link": "http://${TS_HOSTNAME}:8090",
+        "link": "http://${HOST}:8090",
         "icon": { "name": "mdi:folder-network", "wrap": true }
       },
       {
         "title": "Desktop",
         "description": "Blender, FreeCAD and the browser via noVNC",
-        "link": "http://${TS_HOSTNAME}:6080/vnc.html",
+        "link": "http://${HOST}:6080/vnc.html",
         "icon": { "name": "mdi:monitor", "wrap": true }
       },
       {
         "flag": "ENABLE_COMFYUI",
         "title": "ComfyUI",
         "description": "Image generation web UI",
-        "link": "http://${TS_HOSTNAME}:8188",
+        "link": "http://${HOST}:8188",
         "icon": { "name": "selfhst:comfyui" }
       },
       {
         "flag": "ENABLE_OPENCODE",
         "title": "OpenCode",
         "description": "Coding agent in the browser, any LLM",
-        "link": "http://${TS_HOSTNAME}:4096",
+        "link": "http://${HOST}:4096",
         "icon": { "name": "simple-icons:opencode", "wrap": true }
       },
       {
         "flag": "ENABLE_TERMINAL",
         "title": "Terminal",
         "description": "zsh on the pod (root), password: TERMINAL_PASSWORD",
-        "link": "http://${TS_HOSTNAME}:7681",
+        "link": "http://${HOST}:7681",
         "icon": { "name": "mdi:console", "wrap": true }
       }
     ],
     "MCP services": [
       {
         "title": "MCP proxy",
-        "description": "http://${TS_HOSTNAME}:9090, bearer token required",
+        "description": "http://${HOST}:9090, bearer token required",
         "icon": { "name": "simple-icons:modelcontextprotocol", "wrap": true }
       },
       {

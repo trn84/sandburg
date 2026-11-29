@@ -71,6 +71,7 @@ If your machine can reach the server directly, e.g. because the server is in an 
 
 ```bash
 PUBLISH_ADDR=10.8.0.5   # the server's intranet IP; 0.0.0.0 = all interfaces
+DASHBOARD_HOST=10.8.0.5 # so the dashboard's links point to the server, not to localhost
 ```
 
 Then `docker compose up -d`, and everything is reachable at `http://10.8.0.5:9090/...`, `:8090`, `:6080/vnc.html`, `:4096` and `:7681`. `PUBLISH_ADDR` covers MCP, files, noVNC, OpenCode and the web terminal, which are protected by `SANDBURG_TOKEN` (OpenCode too), the VNC password and `TERMINAL_PASSWORD`. Everyone in that network can reach these ports, in an institute's intranet possibly thousands of people, so use a long `SANDBURG_TOKEN`. The connection is plain HTTP: the VPN encrypts the way from your machine into the intranet, but not inside it. The VNC password is limited to 8 characters by VNC itself.
