@@ -25,7 +25,7 @@ while IFS= read -r name; do
     log "WARNING: environment variable ${name} is not used by Sandburg – typo?"
 done < <(compgen -e | grep -iE '^(SANDBURG|TS|ENABLE|VOICE)_|SANDB' | grep -viE 'SANDBOX' || true)
 
-# --- Token (MCP proxy and file server) ---------------------------------------
+# --- Token (MCP proxy; the file server still accepts it) ---------------------
 token_file="${WORKSPACE}/.sandburg-token"
 if [ -z "${SANDBURG_TOKEN:-}" ]; then
     if [ -s "${token_file}" ]; then
@@ -51,6 +51,13 @@ export SANDBURG_TOKEN
 # and the terminal must default to off.
 [ "${ENABLE_TERMINAL:-0}" = 1 ] || ENABLE_TERMINAL=0
 export ENABLE_TERMINAL
+
+# --- OpenCode: internal password -------------------------------------------
+# OpenCode can't run without one. Only OpenCode and the gate know it; the gate
+# sends it along, so nobody has to type it (see start-opencode.sh).
+if enabled ENABLE_OPENCODE; then
+    (umask 077 && openssl rand -hex 24 > /run/sandburg/opencode-password)
+fi
 
 # --- Settings that no longer exist -------------------------------------------
 # The web interfaces lost their passwords (they are behind the gate, see
@@ -149,7 +156,7 @@ is_loopback() {
     esac
 }
 if ! is_loopback "${BIND_ADDR}"; then
-    log "WARNING: BIND_ADDR=${BIND_ADDR}: MCP, the file server and the gate in front of the web interfaces, which have no passwords, listen beyond localhost. Only meant for docker compose, which publishes the ports on the host's 127.0.0.1; on a pod leave BIND_ADDR at 127.0.0.1 and never expose ports."
+    log "WARNING: BIND_ADDR=${BIND_ADDR}: MCP and the gate in front of the web interfaces, which have no passwords, listen beyond localhost. Only meant for docker compose, which publishes the ports on the host's 127.0.0.1; on a pod leave BIND_ADDR at 127.0.0.1 and never expose ports."
 fi
 
 # --- Summary in the container log --------------------------------------------
@@ -182,7 +189,7 @@ servers="$(jq -r '.mcpServers | to_entries[] | select(.value.command != "/usr/lo
     if enabled ENABLE_DASHBOARD; then
         echo " Dashboard (all services): ${dashboard_url}"
     fi
-    echo " Files (browser/WebDAV): http://${host}:8090  user: sandburg, password: token"
+    echo " Files (browser/WebDAV): http://${host}:8090"
     echo " Desktop (noVNC): http://${host}:6080/vnc.html"
     if enabled ENABLE_COMFYUI; then
         echo " ComfyUI web UI: http://${host}:8188"

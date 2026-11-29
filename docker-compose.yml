@@ -28,8 +28,8 @@ services:
       # Own OpenCode settings (OPENCODE_CONFIG_FILE in .env, see opencode.jsonc.example)
       - ${OPENCODE_CONFIG_FILE:-./opencode.jsonc.example}:/etc/sandburg/opencode.jsonc:ro
     ports:
-      # Only on this machine. MCP and files need the token; the web interfaces
-      # have no passwords (noVNC, ComfyUI, OpenCode, web terminal, dashboard)
+      # Only on this machine. MCP needs the token; the web interfaces have no
+      # passwords (files, noVNC, ComfyUI, OpenCode, web terminal, dashboard)
       - "127.0.0.1:9090:9090"
       - "127.0.0.1:8090:8090"
       - "127.0.0.1:6080:6080"

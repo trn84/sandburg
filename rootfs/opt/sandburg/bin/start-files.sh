@@ -8,12 +8,15 @@ source /opt/sandburg/bin/common.sh
 root="${WORKSPACE}/projects"
 mkdir -p "${root}"
 
-# Permissions via the environment instead of an argument so the token doesn't
-# show up in the process list. User "sandburg" may do everything, anonymous nothing.
-export DUFS_AUTH="sandburg:${SANDBURG_TOKEN}@/:rw"
+# Behind the gate without a password (see common.sh): anonymous may do
+# everything. User "sandburg" with the token stays valid, because the plugin's
+# sandburg command always sends it; a wrong token is rejected. Via the
+# environment instead of an argument so the token doesn't show up in the
+# process list.
+export DUFS_AUTH="sandburg:${SANDBURG_TOKEN}@/:rw|@/:rw"
 
 exec /usr/local/bin/dufs "${root}" \
-    --bind "${BIND_ADDR}" \
+    --bind "${WEB_ADDR}" \
     --port 8090 \
     --allow-all \
     --hidden '.*'

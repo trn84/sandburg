@@ -8,9 +8,12 @@ LOG_TAG=opencode
 source /opt/sandburg/bin/common.sh
 enabled ENABLE_OPENCODE || idle "OpenCode disabled (ENABLE_OPENCODE=0)"
 
-# No password: OpenCode is behind the gate (see common.sh), and it would
-# otherwise read one from OPENCODE_PASSWORD.
-unset OPENCODE_PASSWORD
+# OpenCode 2.x always requires a password (without one it makes up a random
+# one), user "opencode". The entrypoint generates one per start, and the gate
+# adds it to every request it passes on (start-caddy.sh), so the browser never
+# asks. OpenCode keeps it out of the agent's environment.
+OPENCODE_PASSWORD="$(< /run/sandburg/opencode-password)"
+export OPENCODE_PASSWORD
 
 # --- Sessions, API keys and settings on the volume ---------------------------
 # Linked instead of changing XDG_* so the programs the agent starts from its

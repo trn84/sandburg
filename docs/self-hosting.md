@@ -14,7 +14,7 @@ docker compose pull       # prebuilt image from ghcr.io/trn84/sandburg:latest
 docker compose up -d
 # Dashboard: http://localhost:8080               (DASHBOARD_PORT in .env)
 # MCP:     http://localhost:9090/<service>/mcp
-# Files:   http://localhost:8090                 (user sandburg, password = token)
+# Files:   http://localhost:8090
 # Desktop: http://localhost:6080/vnc.html
 # ComfyUI: http://localhost:8188
 # OpenCode: http://localhost:4096                (with ENABLE_OPENCODE=1)

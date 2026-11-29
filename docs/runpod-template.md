@@ -48,7 +48,7 @@ From any device in your tailnet you can also open the following. The web interfa
 |---|---|---|
 | Dashboard with links to everything below | `http://sandburg` | – |
 | Desktop with Blender, FreeCAD and the browser | `http://sandburg:6080/vnc.html` | – |
-| Files | `http://sandburg:8090` | User `sandburg`, password: your token |
+| Files | `http://sandburg:8090` | – |
 | ComfyUI | `http://sandburg:8188` | – |
 | OpenCode (with `ENABLE_OPENCODE=1`) | `http://sandburg:4096` | – |
 | Web terminal (with `ENABLE_TERMINAL=1`) | `http://sandburg:7681` | – |
