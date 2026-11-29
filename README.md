@@ -177,7 +177,7 @@ Also:
 - `speak`: text of any length to WAV or MP3, with one of Kokoro's voices (`list_voices`). With `timestamps`, it also returns when each word is spoken (English only), e.g. for subtitles in sync with the speech.
 - `transcribe`: audio or video to text in any language Whisper knows, optionally as SRT subtitles.
 
-**Image model (`ENABLE_COMFYUI_FLUX=1`, on by default):** On first start, [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (distilled, fp8, Apache 2.0) is downloaded to the volume under `/workspace/comfyui/models` in the background: diffusion model (4.1 GB), Qwen3-4B text encoder (8 GB) and VAE. ComfyUI starts without waiting for it (log: `/var/log/sandburg/comfyui-models-setup.log`). It makes a 1024×1024 image in 4 steps. The workflow `projects/comfyui/workflows/flux2-klein-t2i.json` is ready for `run_workflow`. Set `ENABLE_COMFYUI_FLUX=0` if you only use your own models.
+**Image model for ComfyUI:** With ComfyUI enabled, [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (distilled, fp8, Apache 2.0) is downloaded once on first start, in the background, to `/workspace/comfyui/models` on the volume: diffusion model (4.1 GB), Qwen3-4B text encoder (8 GB) and VAE. ComfyUI starts without waiting for it (log: `/var/log/sandburg/comfyui-models-setup.log`). It makes a 1024×1024 image in 4 steps. The workflow `projects/comfyui/workflows/flux2-klein-t2i.json` is ready for `run_workflow`.
 
 ## Configuration (environment variables)
 
@@ -190,7 +190,6 @@ Also:
 | `SANDBURG_TOKEN` | generated | Token for the MCP proxy and file server. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -` |
 | `VNC_PASSWORD` | generated | Password for the desktop |
 | `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_COMFYUI`, `_VNC`, `_FILES` | `1` | Disable individual services (`0`) |
-| `ENABLE_COMFYUI_FLUX` | `1` | Download FLUX.2 klein 4B for ComfyUI (about 12.5 GB, once) |
 | `ENABLE_VOICE`, `ENABLE_OPENCODE` | `0` | Enable optional services (`1`) |
 | `OPENCODE_PASSWORD` | generated | Password for the OpenCode web UI (user `opencode`) |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |

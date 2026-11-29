@@ -2,13 +2,13 @@
 # Downloads FLUX.2 [klein] 4B (distilled, fp8, Apache 2.0) to the volume once, about
 # 12.5 GB in total: diffusion model, Qwen3-4B text encoder and VAE. Runs next to
 # ComfyUI and doesn't delay its start. The matching workflow is copied to
-# projects/comfyui/workflows/flux2-klein-t2i.json. ENABLE_COMFYUI_FLUX=0 skips the download.
+# projects/comfyui/workflows/flux2-klein-t2i.json.
 set -euo pipefail
 LOG_TAG=comfyui-models
 # shellcheck source=common.sh
 source /opt/sandburg/bin/common.sh
-if ! enabled ENABLE_COMFYUI || ! enabled ENABLE_COMFYUI_FLUX; then
-    log "FLUX.2 klein download disabled (ENABLE_COMFYUI_FLUX=0)"
+if ! enabled ENABLE_COMFYUI; then
+    log "ComfyUI disabled (ENABLE_COMFYUI=0)"
     exit 0
 fi
 
