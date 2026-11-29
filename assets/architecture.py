@@ -42,9 +42,9 @@ SERVICES = [
     ("ngspice", "ngspice", "SPICEBridge", "AC, transient, DC", "teal", False),
     ("openmodelica", "OpenModelica", "omc, headless", "Modelica + MSL", "teal", False),
     ("inkscape", "Inkscape", "+ potrace", "SVG, DXF, PDF", "ochre", False),
-    ("comfyui", "ComfyUI", "image generation", "3D optional", "ochre", False),
+    ("comfyui", "ComfyUI", "image generation", "FLUX.2 klein", "ochre", False),
     ("browser", "Browser", "Chromium", "Playwright", "ochre", False),
-    ("voice", "Voice", "Kokoro + Whisper", "optional", "ochre", True),
+    ("voice", "Voice", "Qwen3-TTS", "Whisper", "ochre", True),
 ]
 
 PORTS = [
@@ -168,7 +168,7 @@ def build(t):
         o.append(text(x + 14, y + 58, name, 16, t["text"], 700))
         o.append(text(x + 14, y + 82, l1, 12, t["muted"]))
         o.append(text(x + 14, y + 100, l2, 12, t["muted"],
-                      extra=' font-style="italic"' if l2 in ("optional", "3D optional") else ""))
+                      extra=' font-style="italic"' if l2 == "optional" else ""))
 
     # Legend
     ly = 445

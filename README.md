@@ -27,7 +27,7 @@
 | **ngspice** 42 | Circuit simulation: AC, transient, DC operating point, measurements, Monte Carlo and worst case, export to KiCad schematics | [SPICEBridge](https://github.com/clanker-lover/spicebridge) 1.3.0 | on |
 | **Browser** (Chromium) | Operate websites, download files straight to the pod, view your own HTML output | [Playwright MCP](https://github.com/microsoft/playwright-mcp) 0.0.83 | on |
 | **ComfyUI** | Generate images with FLUX.2 [klein] 4B (downloaded on first start) or your own models | [comfy-mcp](https://github.com/Comfy-Org/comfy-mcp) 0.10.0 (official) | on |
-| **Voice** | Speech output (English, Spanish, French, Hindi, Italian, Portuguese, Chinese), transcription and subtitles | custom server (`servers/voice-mcp`) with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and Whisper | off |
+| **Voice** | Speech output in 10 languages (incl. German) with preset, described or cloned voices, transcription and subtitles | custom server (`servers/voice-mcp`) with [Qwen3-TTS](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) and Whisper | off |
 
 Blender, FreeCAD and the browser run visibly on a virtual desktop. You can watch them in your browser via noVNC and step in when needed. A disabled service stays visible in the plugin and tells Claude how to enable it.
 
@@ -174,9 +174,10 @@ Also:
 
 <a id="comfyui-on-the-volume"></a>**ComfyUI on the volume:** On first start, ComfyUI's Python environment with PyTorch and the CUDA libraries (about 8 GB) is set up on the volume under `/workspace/.sandburg/comfyui-venv`. This takes a few minutes (log: `/var/log/sandburg/comfyui.log`). Until then, the ComfyUI tools report that ComfyUI is not reachable. Later starts only install what a newer ComfyUI needs. Voice uses the same PyTorch version, and uv shares the identical files of both environments through a cache in `/workspace/.cache/uv-torch`, so PyTorch is stored only once. If a new image brings a different PyTorch version, both environments are rebuilt on the next start, and packages installed by hand into them are lost.
 
-**Voice (`ENABLE_VOICE=1`):** On first start, a separate Python environment for the speech models is set up on the volume. This takes a few minutes (log: `/var/log/sandburg/voice-setup.log`). The first speech call downloads the models. After that they stay in GPU memory and are unloaded again after 10 minutes without a call, so ComfyUI and Blender get the memory back.
+**Voice (`ENABLE_VOICE=1`):** On first start, a separate Python environment for the speech models is set up on the volume. This takes a few minutes (log: `/var/log/sandburg/voice-setup.log`). The first speech call downloads the models: three Qwen3-TTS models of about 4.5 GB each (preset voices, described voices, cloning), each only when first needed, and Whisper. After that they stay in GPU memory and are unloaded again after 10 minutes without a call, so ComfyUI and Blender get the memory back.
 
-- `speak`: text of any length to WAV or MP3, with one of Kokoro's voices (`list_voices`). With `timestamps`, it also returns when each word is spoken (English only), e.g. for subtitles in sync with the speech.
+- `speak`: text of any length to WAV or MP3 in English, German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese or Korean. The voice is one of 9 preset voices, whose style can be steered with an instruction ("very happy", "whispering"), a voice described in words, or a voice cloned from a few seconds of audio. Described and cloned voices can be saved under a name and reused. With `timestamps`, it also returns when each word is spoken, e.g. for subtitles in sync with the speech. Clone a voice only with the consent of the person it belongs to.
+- `list_voices`: the preset and saved voices.
 - `transcribe`: audio or video to text in any language Whisper knows, optionally as SRT subtitles.
 
 **Image model for ComfyUI:** With ComfyUI enabled, [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (distilled, fp8, Apache 2.0) is downloaded once on first start, in the background, to `/workspace/comfyui/models` on the volume: diffusion model (4.1 GB), Qwen3-4B text encoder (8 GB) and VAE. ComfyUI starts without waiting for it (log: `/var/log/sandburg/comfyui-models-setup.log`). It makes a 1024×1024 image in 4 steps. The workflow `projects/comfyui/workflows/flux2-klein-t2i.json` is ready for `run_workflow`.
@@ -259,7 +260,7 @@ The scripts, custom servers and the plugin in this repository are licensed under
 - OpenModelica under the AGPL-3.0 or the OSMC Public License, the Modelica Standard Library under the BSD 3-Clause license
 - ngspice under a modified BSD license, SPICEBridge under the GPL-3.0
 - comfy-mcp under the AGPL-3.0
-- Kokoro under Apache 2.0
+- Qwen3-TTS under Apache 2.0
 - Chromium under BSD licenses
 - the NVIDIA CUDA base under NVIDIA's license terms
 

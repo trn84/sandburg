@@ -9,8 +9,10 @@ source /opt/sandburg/bin/common.sh
 enabled ENABLE_VOICE || { log "Voice disabled (ENABLE_VOICE=0)"; exit 0; }
 
 venv="${WORKSPACE}/.sandburg/voice-venv"
-spacy_model="https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
-stamp="kokoro==${KOKORO_VERSION} $(torch_stamp) ${spacy_model##*/}"
+# qwen-tts is installed without its dependencies, which include Gradio for its
+# demo UI. The others are listed here with the pins of qwen-tts 0.1.1.
+tts_deps=("transformers==4.57.3" "accelerate==1.12.0" librosa soundfile sox onnxruntime einops)
+stamp="qwen-tts==${QWEN_TTS_VERSION} ${tts_deps[*]} $(torch_stamp)"
 lock_torch_venvs
 use_torch_cache
 
@@ -24,20 +26,16 @@ else
     # torch from the CUDA 12.8 index, so new GPUs (e.g. RTX 50xx) are supported.
     # Installed on its own and exactly like in setup-comfyui.sh, so both venvs
     # share its files through the cache.
+    # torchaudio comes from the same index so it matches torch.
     uv pip install --python "${venv}/bin/python" --index-url "${TORCH_INDEX}" \
-        "torch==${TORCH_VERSION}"
-    # misaki would download the spaCy model with pip at the first call, which the
-    # uv venv doesn't have, so it is installed here.
-    uv pip install --python "${venv}/bin/python" \
-        "kokoro==${KOKORO_VERSION}" "misaki[en,zh]==${KOKORO_VERSION}" soundfile \
-        "en_core_web_sm @ ${spacy_model}"
+        "torch==${TORCH_VERSION}" torchaudio
+    uv pip install --python "${venv}/bin/python" --no-deps "qwen-tts==${QWEN_TTS_VERSION}"
+    uv pip install --python "${venv}/bin/python" "${tts_deps[@]}"
     printf '%s' "${stamp}" > "${venv}/.sandburg-stamp"
 fi
 
-# preshed 3.0.14 breaks loading the spaCy model ("OverflowError: Python int too
-# large to convert to C ssize_t"). Outside the stamp, so existing venvs get it too.
 uv pip install --python "${venv}/bin/python" --reinstall-package sandburg-voice-mcp \
-    "preshed==3.0.13" /opt/sandburg/servers/voice-mcp
+    /opt/sandburg/servers/voice-mcp
 touch "${venv}/.sandburg-ready"
 # Removes leftovers of aborted downloads, which can be several GB.
 uv cache prune --quiet

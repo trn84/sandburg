@@ -82,7 +82,7 @@
 <text x="751.2" y="324" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12" font-weight="600" fill="#D3A548" text-anchor="start">/comfyui</text>
 <text x="751.2" y="352" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#FCE6BF" text-anchor="start">ComfyUI</text>
 <text x="751.2" y="376" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#B39A84" text-anchor="start">image generation</text>
-<text x="751.2" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#B39A84" text-anchor="start" font-style="italic">3D optional</text>
+<text x="751.2" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#B39A84" text-anchor="start">FLUX.2 klein</text>
 <rect x="880.8" y="294" width="131.6" height="124" rx="10" fill="#271E19" stroke="#3B2E26" stroke-width="1.5"/>
 <path d="M890.8 294 H1002.4" stroke="#D3A548" stroke-width="4" stroke-linecap="round"/>
 <text x="894.8" y="324" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12" font-weight="600" fill="#D3A548" text-anchor="start">/browser</text>
@@ -93,8 +93,8 @@
 <path d="M1034.4 294 H1146.0" stroke="#D3A548" stroke-width="4" stroke-linecap="round"/>
 <text x="1038.4" y="324" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12" font-weight="600" fill="#D3A548" text-anchor="start">/voice</text>
 <text x="1038.4" y="352" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#FCE6BF" text-anchor="start">Voice</text>
-<text x="1038.4" y="376" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#B39A84" text-anchor="start">Kokoro + Whisper</text>
-<text x="1038.4" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#B39A84" text-anchor="start" font-style="italic">optional</text>
+<text x="1038.4" y="376" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#B39A84" text-anchor="start">Qwen3-TTS</text>
+<text x="1038.4" y="394" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#B39A84" text-anchor="start">Whisper</text>
 <circle cx="455" cy="441" r="5" fill="#E8873F"/>
 <text x="466" y="445" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#B39A84" text-anchor="start">3D and CAD</text>
 <circle cx="565" cy="441" r="5" fill="#33AFC0"/>

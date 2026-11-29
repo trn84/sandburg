@@ -6,7 +6,7 @@ A workshop in the cloud for Claude Code: Blender, FreeCAD, KiCad, build123d, Ink
 
 Sandburg turns a RunPod GPU pod into a remote workshop for [Claude Code](https://claude.com/claude-code). The pod joins your Tailscale network, so no port is open to the internet. Your local Claude Code then works with the programs on the pod as if they were installed on your machine: it models parts in FreeCAD or build123d, renders scenes in Blender on the GPU, designs circuit boards in KiCad, simulates circuits and physical systems, and generates images with FLUX.2 [klein] in ComfyUI. The files it creates are downloaded to your machine on their own.
 
-Blender, FreeCAD and the browser run visibly on a virtual desktop, which you can watch and take over in your browser. Speech output and transcription (`ENABLE_VOICE=1`) and OpenCode, an agent in the browser for any LLM (`ENABLE_OPENCODE=1`), are optional.
+Blender, FreeCAD and the browser run visibly on a virtual desktop, which you can watch and take over in your browser. Speech output in 10 languages with voice cloning and transcription (`ENABLE_VOICE=1`) and OpenCode, an agent in the browser for any LLM (`ENABLE_OPENCODE=1`), are optional.
 
 Source and full documentation: <https://github.com/trn84/sandburg>
 
@@ -77,5 +77,6 @@ Bugra Turan
 * 2026-11
     * ComfyUI comes with FLUX.2 [klein] 4B instead of the optional Hunyuan3D image-to-3D model
     * Far fewer settings; OpenCode uses the Sandburg token as its password
+    * Speech output with Qwen3-TTS instead of Kokoro: German and 9 more languages, voices from a description, voice cloning
 * 2026-10
     * Initial release

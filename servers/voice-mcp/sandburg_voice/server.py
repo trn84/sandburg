@@ -1,8 +1,9 @@
 """MCP server for speech synthesis (text-to-speech) and speech recognition (speech-to-text).
 
 Tools:
-  speak          Convert text to speech (Kokoro-82M)
-  list_voices    List the available voices and languages
+  speak          Convert text to speech (Qwen3-TTS): preset voices, a voice from a
+                 description, or a cloned voice
+  list_voices    List the preset and saved voices and the languages
   transcribe     Convert audio/video to text and optionally subtitles (SRT) (Whisper)
   unload_models  Remove the models from GPU memory immediately
 
@@ -13,6 +14,7 @@ Relative paths are resolved against SANDBURG_PROJECTS (default: /workspace/proje
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import gc
 import json
@@ -20,6 +22,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -31,24 +34,36 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 PROJECTS = Path(os.environ.get("SANDBURG_PROJECTS", "/workspace/projects"))
 AUDIO_DIR = PROJECTS / "audio"
+VOICES_DIR = AUDIO_DIR / "voices"  # saved voices: <name>.wav + <name>.txt (its transcript)
 IDLE_SECONDS = 10 * 60
 WHISPER_MODEL = "openai/whisper-large-v3-turbo"
-KOKORO_REPO = "hexgrad/Kokoro-82M"
-SAMPLE_RATE = 24000
-PAUSE_SECONDS = 0.4  # between paragraphs
-
-# Kokoro language codes; the first letter of a voice name is its language code
+TTS_MODELS = {
+    "custom": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",  # preset voices, instructions
+    "design": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",  # voice from a description
+    "clone": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",  # voice cloning
+}
 LANGUAGES = {
-    "en": ("a", "English (US)"), "en-us": ("a", "English (US)"), "en-gb": ("b", "English (UK)"),
-    "es": ("e", "Spanish"), "fr": ("f", "French"), "hi": ("h", "Hindi"), "it": ("i", "Italian"),
-    "pt": ("p", "Portuguese (BR)"), "zh": ("z", "Chinese"),
+    "en": "English", "de": "German", "fr": "French", "es": "Spanish", "it": "Italian",
+    "pt": "Portuguese", "ru": "Russian", "zh": "Chinese", "ja": "Japanese", "ko": "Korean",
 }
-DEFAULT_VOICES = {
-    "a": "af_heart", "b": "bf_emma", "e": "ef_dora", "f": "ff_siwis", "h": "hf_alpha",
-    "i": "if_sara", "p": "pf_dora", "z": "zf_xiaobei",
+# The CustomVoice model's speakers. Each speaks every language, best their own.
+SPEAKERS = {
+    "aiden": ("Sunny American male voice with a clear midrange", "en"),
+    "ryan": ("Dynamic male voice with strong rhythmic drive", "en"),
+    "vivian": ("Bright, slightly edgy young female voice", "zh"),
+    "serena": ("Warm, gentle young female voice", "zh"),
+    "uncle_fu": ("Seasoned male voice with a low, mellow timbre", "zh"),
+    "dylan": ("Youthful Beijing male voice with a clear, natural timbre", "zh"),
+    "eric": ("Lively Chengdu male voice with a slightly husky brightness", "zh"),
+    "ono_anna": ("Playful Japanese female voice with a light, nimble timbre", "ja"),
+    "sohee": ("Warm Korean female voice with rich emotion", "ko"),
 }
-VOICE_NAME = re.compile(r"^[abefhipz][fm]_[a-z]+$")
-TIMESTAMP_LANGUAGES = {"a", "b"}  # Kokoro only times the words of English text
+DEFAULT_SPEAKERS = {"zh": "vivian", "ja": "ono_anna", "ko": "sohee"}  # otherwise aiden
+VOICE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+MAX_CHUNK_CHARS = 400  # one generation covers at most about 2.5 minutes of speech
+BATCH_SIZE = 4  # chunks generated together
+SENTENCE_PAUSE = 0.15  # seconds between chunks of one paragraph
+PARAGRAPH_PAUSE = 0.4  # seconds between paragraphs
 MAX_INLINE_WORDS = 300  # longer word lists are only written to the file
 
 server = MCPServer(
@@ -56,7 +71,8 @@ server = MCPServer(
     instructions=(
         "Speech synthesis and speech recognition on the Sandburg's GPU. Results end up under "
         "/workspace/projects/audio and can be fetched via the file server. The first call "
-        "loads the models (the very first time including the download) and therefore takes longer."
+        "loads the models (the very first time including the download) and therefore takes longer. "
+        "Clone a voice only with the consent of the person it belongs to."
     ),
 )
 
@@ -66,8 +82,7 @@ class _Models:
 
     def __init__(self) -> None:
         self.lock = threading.RLock()
-        self.tts: Any = None
-        self.pipelines: dict[str, Any] = {}
+        self.tts: dict[str, Any] = {}
         self.asr: Any = None
         self.last_used = time.monotonic()
         threading.Thread(target=self._idle_watch, daemon=True).start()
@@ -81,18 +96,21 @@ class _Models:
     def touch(self) -> None:
         self.last_used = time.monotonic()
 
-    def get_pipeline(self, lang_code: str) -> Any:
-        """Kokoro pipeline for one language; all languages share one model."""
+    def get_tts(self, kind: str) -> Any:
+        """One of the three Qwen3-TTS models (custom, design, clone)."""
         with self.lock:
-            from kokoro import KModel, KPipeline
+            if kind not in self.tts:
+                import torch
+                from qwen_tts import Qwen3TTSModel
 
-            if self.tts is None:
-                self.tts = KModel(repo_id=KOKORO_REPO).to(self.device()).eval()
-            if lang_code not in self.pipelines:
-                self.pipelines[lang_code] = KPipeline(lang_code=lang_code, repo_id=KOKORO_REPO,
-                                                      model=self.tts)
+                cuda = self.device() == "cuda"
+                self.tts[kind] = Qwen3TTSModel.from_pretrained(
+                    TTS_MODELS[kind],
+                    device_map="cuda:0" if cuda else "cpu",
+                    dtype=torch.bfloat16 if cuda else torch.float32,
+                )
             self.touch()
-            return self.pipelines[lang_code]
+            return self.tts[kind]
 
     def get_asr(self) -> Any:
         with self.lock:
@@ -112,9 +130,8 @@ class _Models:
 
     def unload(self) -> list[str]:
         with self.lock:
-            unloaded = [name for name in ("tts", "asr") if getattr(self, name) is not None]
-            self.tts = None
-            self.pipelines = {}
+            unloaded = [f"tts-{kind}" for kind in self.tts] + (["asr"] if self.asr is not None else [])
+            self.tts = {}
             self.asr = None
             if unloaded:
                 gc.collect()
@@ -159,29 +176,36 @@ def _ffmpeg(*args: str) -> None:
         raise RuntimeError(f"ffmpeg failed: {proc.stderr.strip()[-2000:]}")
 
 
-def resolve_voice(voice: str | None, language: str | None) -> tuple[str, str]:
-    """Return (voice, Kokoro language code) from the given voice and/or language."""
-    lang_code = None
-    if language:
-        language = language.lower().strip()
-        if language not in LANGUAGES:
-            raise ValueError(f"language '{language}' is not supported. Supported: {', '.join(LANGUAGES)}")
-        lang_code = LANGUAGES[language][0]
-    if not voice:
-        lang_code = lang_code or "a"
-        return DEFAULT_VOICES[lang_code], lang_code
-    # Several voices can be mixed: "af_bella,af_sky"
-    names = voice.split(",")
-    for name in names:
-        if not VOICE_NAME.match(name):
-            raise ValueError(f"unknown voice '{name}'. list_voices returns the available voices.")
-    if lang_code is None:
-        lang_code = names[0][0]
-    return voice, lang_code
+def _language(language: str | None) -> tuple[str | None, str]:
+    """Return (language code or None for automatic, Qwen3-TTS language name)."""
+    if not language:
+        return None, "Auto"
+    code = language.lower().strip().split("-")[0]  # "en-GB" -> "en"
+    if code not in LANGUAGES:
+        raise ValueError(f"language '{language}' is not supported. Supported: {', '.join(LANGUAGES)}")
+    return code, LANGUAGES[code]
 
 
-def _paragraphs(text: str) -> list[str]:
-    return [p for p in (re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)) if p]
+def _chunks(text: str) -> list[tuple[str, float]]:
+    """Split text into pieces short enough for one generation, each with the pause after it.
+
+    Paragraphs (separated by a blank line) are split at sentence ends only when they
+    are too long; sentences are then packed into chunks of up to MAX_CHUNK_CHARS.
+    """
+    chunks: list[tuple[str, float]] = []
+    paragraphs = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)]
+    for paragraph in (p for p in paragraphs if p):
+        sentences = re.split(r"(?<=[.!?…。！？])\s+", paragraph)
+        current = ""
+        for sentence in sentences:
+            if current and len(current) + 1 + len(sentence) > MAX_CHUNK_CHARS:
+                chunks.append((current, SENTENCE_PAUSE))
+                current = sentence
+            else:
+                current = f"{current} {sentence}".strip()
+        if current:
+            chunks.append((current, PARAGRAPH_PAUSE))
+    return chunks
 
 
 def _output_path(filename: str | None, ext: str) -> Path:
@@ -197,16 +221,37 @@ def _output_path(filename: str | None, ext: str) -> Path:
     return p
 
 
-def _words(tokens: list[Any] | None, offset: float) -> list[dict]:
-    """Word timings of one Kokoro result, shifted to where its audio starts in the file."""
-    words = []
-    for t in tokens or []:
-        # Punctuation is its own token; tokens past the predicted durations have no time
-        if t.start_ts is None or t.end_ts is None or not any(c.isalnum() for c in t.text):
-            continue
-        words.append({"word": t.text, "start": round(offset + t.start_ts, 3),
-                      "end": round(offset + t.end_ts, 3)})
-    return words
+def _saved_voices() -> list[str]:
+    if not VOICES_DIR.is_dir():
+        return []
+    return sorted(p.stem for p in VOICES_DIR.glob("*.wav") if p.with_suffix(".txt").is_file())
+
+
+def _check_new_voice_name(name: str) -> None:
+    if not VOICE_NAME.match(name):
+        raise ValueError("save_voice: lowercase letters, digits, _ and - only (at most 64 characters)")
+    if name in SPEAKERS:
+        raise ValueError(f"save_voice: '{name}' is a preset voice; choose another name")
+
+
+def _as_wav(src: Path, tmp: str, rate: int = 24000) -> str:
+    """Mono WAV copy of any audio/video file, which every model reads."""
+    wav = Path(tmp) / f"{src.stem}-{rate}.wav"
+    _ffmpeg("-i", str(src), "-vn", "-ac", "1", "-ar", str(rate), str(wav))
+    return str(wav)
+
+
+def _asr(wav: str, language: str | None, words: bool) -> dict:
+    """Run Whisper on a 16 kHz mono WAV; words=True times single words."""
+    asr = MODELS.get_asr()
+    generate_kwargs: dict[str, Any] = {"task": "transcribe"}
+    if language:
+        generate_kwargs["language"] = language
+    with MODELS.lock:
+        result = asr(wav, return_timestamps="word" if words else True, chunk_length_s=30,
+                     batch_size=8, generate_kwargs=generate_kwargs)
+        MODELS.touch()
+    return result
 
 
 def _srt_time(seconds: float) -> str:
@@ -234,13 +279,16 @@ def tool(fn: Any) -> Any:
     """Register fn as a tool whose errors reach the client with their message.
 
     The MCP SDK reports anything but ToolError only as "Error executing tool <name>",
-    which hides both our own ValueErrors and the cause of crashes.
+    which hides both our own ValueErrors and the cause of crashes. qwen_tts prints
+    warnings to stdout, which carries the MCP messages, so stdout goes to stderr
+    while a tool runs (the transport keeps its own handle on the real stdout).
     """
 
     @functools.wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
-            return fn(*args, **kwargs)
+            with contextlib.redirect_stdout(sys.stderr):
+                return fn(*args, **kwargs)
         except ToolError:
             raise
         except Exception as exc:
@@ -254,6 +302,11 @@ def speak(
     text: str,
     language: str | None = None,
     voice: str | None = None,
+    instruct: str | None = None,
+    voice_description: str | None = None,
+    reference_audio: str | None = None,
+    reference_text: str | None = None,
+    save_voice: str | None = None,
     filename: str | None = None,
     format: Literal["wav", "mp3"] = "wav",
     speed: float = 1.0,
@@ -262,69 +315,149 @@ def speak(
     """Convert text to spoken language and save it as an audio file.
 
     Texts of any length are fine (whole chapters); paragraphs separated by a blank
-    line get a short pause.
+    line get a short pause. Choose the voice in one of three ways:
+    - voice: a preset voice (see list_voices) or a voice saved earlier with save_voice.
+      Default: a preset voice suited to the language.
+    - voice_description: describe the voice in words, e.g. "deep, calm male voice,
+      slightly husky, speaks slowly". Best written in English or Chinese.
+    - reference_audio: clone the voice in an audio or video file (a few seconds of clear
+      speech of a single speaker, ideally 5–15 s). Only with the consent of that person.
+    With save_voice, the described or cloned voice is stored under that name and can be
+    used again later as voice, so a character keeps the same voice across calls.
 
     Args:
         text: The text to speak.
-        language: Language code: en (= en-us), en-gb, es, fr, hi, it, pt, zh.
-                  If omitted, it follows from the voice (default: en).
-        voice: Kokoro voice, e.g. "af_heart" or "bm_george"; mixes such as "af_bella,af_sky"
-               are possible. list_voices returns all voices. If omitted, the language's
-               default voice is used.
+        language: Language code: en, de, fr, es, it, pt, ru, zh, ja, ko. If omitted, the
+                  model detects it; giving it improves the pronunciation.
+        voice: Name of a preset or saved voice.
+        instruct: Only with preset voices: how to speak, e.g. "very happy",
+                  "whispering", "speak fast and excited".
+        voice_description: Voice described in words (instead of voice).
+        reference_audio: File with the voice to clone (instead of voice).
+        reference_text: What is said in reference_audio; transcribed with Whisper if omitted.
+        save_voice: Store the described or cloned voice under this name.
         filename: Destination file; a bare name ends up in /workspace/projects/audio/.
         format: "wav" or "mp3".
-        speed: Speaking rate, 0.5 (slow) to 2.0 (fast).
+        speed: Playback rate applied afterwards, 0.5 (slow) to 2.0 (fast). For a natural
+               change in pace, prefer instruct (preset voices) or voice_description.
         timestamps: Also return when each word is spoken (start/end in seconds) and write
                     them to <file>.words.json, e.g. for subtitles in sync with the speech.
-                    English only (en, en-gb).
+                    The words come from Whisper listening to the result, in any language.
     """
-    voice, lang_code = resolve_voice(voice, language)
-    if timestamps and lang_code not in TIMESTAMP_LANGUAGES:
-        raise ValueError("word timestamps are only available for English (en, en-gb)")
-    paragraphs = _paragraphs(text)
-    if not paragraphs:
+    if sum(x is not None for x in (voice, voice_description, reference_audio)) > 1:
+        raise ValueError("give only one of voice, voice_description and reference_audio")
+    if instruct and (voice_description or reference_audio or (voice and voice.lower() not in SPEAKERS)):
+        raise ValueError("instruct only works with preset voices; describe the style in voice_description instead")
+    if save_voice:
+        if not (voice_description or reference_audio):
+            raise ValueError("save_voice needs voice_description or reference_audio")
+        _check_new_voice_name(save_voice)
+    if not 0.5 <= speed <= 2.0:
+        raise ValueError("speed must be between 0.5 and 2.0")
+    code, lang_name = _language(language)
+    chunks = _chunks(text)
+    if not chunks:
         raise ValueError("no text given")
     out = _output_path(filename, format)
 
     import numpy as np
     import soundfile
 
-    pipeline = MODELS.get_pipeline(lang_code)
-    with MODELS.lock:
-        pieces = []
-        words: list[dict] = []
-        offset = 0  # samples generated so far
-        silence = np.zeros(int(SAMPLE_RATE * PAUSE_SECONDS), dtype=np.float32)
-        for i, paragraph in enumerate(paragraphs):
-            # Kokoro splits long paragraphs itself; each result is timed from its own start
-            for result in pipeline(paragraph, voice=voice, speed=speed, split_pattern=None):
-                if result.audio is None:
-                    continue
-                if timestamps:
-                    words += _words(result.tokens, offset / SAMPLE_RATE)
-                piece = result.audio.detach().cpu().numpy()
-                pieces.append(piece)
-                offset += len(piece)
-            if i < len(paragraphs) - 1:
-                pieces.append(silence)
-                offset += len(silence)
-            MODELS.touch()
-    if not pieces:
-        raise RuntimeError("Kokoro produced no audio for this text")
-    audio = np.concatenate(pieces)
+    texts = [c for c, _ in chunks]
+    wavs: list[Any] = []
+    rate = 24000
+    used_voice: str
+    with tempfile.TemporaryDirectory() as tmp, MODELS.lock:
+        ref: tuple[Any, str] | None = None  # (audio, transcript) to clone from
+        if voice_description:
+            # Described voices vary from one generation to the next. The first chunk is
+            # generated from the description, every further one cloned from it.
+            design = MODELS.get_tts("design")
+            first, rate = design.generate_voice_design(text=texts[0], instruct=voice_description,
+                                                       language=lang_name)
+            wavs.append(first[0])
+            ref = ((first[0], rate), texts[0])
+            used_voice = "description"
+        elif reference_audio:
+            src = _existing(reference_audio)
+            ref_wav = _as_wav(src, tmp)
+            if not reference_text:
+                reference_text = (_asr(_as_wav(src, tmp, 16000), code, words=False).get("text") or "").strip()
+                if not reference_text:
+                    raise ValueError("no speech found in reference_audio")
+            ref = (ref_wav, reference_text)
+            used_voice = "clone"
+        elif voice and voice.lower() not in SPEAKERS:
+            name = voice.lower()
+            if name not in _saved_voices():
+                raise ValueError(f"unknown voice '{voice}'. list_voices returns the available voices.")
+            ref = (str(VOICES_DIR / f"{name}.wav"), (VOICES_DIR / f"{name}.txt").read_text(encoding="utf-8").strip())
+            used_voice = name
+        else:
+            used_voice = voice.lower() if voice else DEFAULT_SPEAKERS.get(code or "", "aiden")
+            custom = MODELS.get_tts("custom")
+            for i in range(0, len(texts), BATCH_SIZE):
+                batch = texts[i:i + BATCH_SIZE]
+                out_wavs, rate = custom.generate_custom_voice(
+                    text=batch, speaker=[used_voice] * len(batch), language=[lang_name] * len(batch),
+                    instruct=[instruct or ""] * len(batch))
+                wavs += out_wavs
+                MODELS.touch()
 
-    wav_path = out if format == "wav" else out.with_suffix(".tmp.wav")
-    soundfile.write(str(wav_path), audio, SAMPLE_RATE)
-    if format == "mp3":
-        _ffmpeg("-i", str(wav_path), "-codec:a", "libmp3lame", "-q:a", "2", str(out))
-        wav_path.unlink(missing_ok=True)
+        if ref is not None:
+            clone = MODELS.get_tts("clone")
+            prompt = clone.create_voice_clone_prompt(ref_audio=ref[0], ref_text=ref[1])
+            rest = texts[len(wavs):]
+            for i in range(0, len(rest), BATCH_SIZE):
+                batch = rest[i:i + BATCH_SIZE]
+                out_wavs, rate = clone.generate_voice_clone(text=batch, language=[lang_name] * len(batch),
+                                                            voice_clone_prompt=prompt)
+                wavs += out_wavs
+                MODELS.touch()
+            if save_voice:
+                VOICES_DIR.mkdir(parents=True, exist_ok=True)
+                audio_ref = ref[0]
+                if isinstance(audio_ref, tuple):
+                    soundfile.write(str(VOICES_DIR / f"{save_voice}.wav"), audio_ref[0], audio_ref[1])
+                else:
+                    shutil.copyfile(audio_ref, VOICES_DIR / f"{save_voice}.wav")
+                (VOICES_DIR / f"{save_voice}.txt").write_text(ref[1] + "\n", encoding="utf-8")
+
+        pieces = []
+        for wav, (_, pause) in zip(wavs, chunks):
+            pieces += [np.asarray(wav, dtype=np.float32), np.zeros(int(rate * pause), dtype=np.float32)]
+        audio = np.concatenate(pieces[:-1])  # no pause after the last chunk
+        raw = Path(tmp) / "speech.wav"
+        soundfile.write(str(raw), audio, rate)
+        duration = len(audio) / rate
+
+        if speed != 1.0:
+            sped = Path(tmp) / "speed.wav"
+            _ffmpeg("-i", str(raw), "-filter:a", f"atempo={speed}", str(sped))
+            raw, duration = sped, duration / speed
+        if format == "mp3":
+            _ffmpeg("-i", str(raw), "-codec:a", "libmp3lame", "-q:a", "2", str(out))
+        else:
+            shutil.copyfile(raw, out)
+
     answer: dict[str, Any] = {
         "output": str(out),
-        "duration_s": round(len(audio) / SAMPLE_RATE, 2),
-        "language": next(k for k, (code, _) in LANGUAGES.items() if code == lang_code),
-        "voice": voice,
+        "duration_s": round(duration, 2),
+        "language": code or "auto",
+        "voice": used_voice,
     }
+    if save_voice:
+        answer["saved_voice"] = save_voice
     if timestamps:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = _asr(_as_wav(out, tmp, 16000), code, words=True)
+        words = []
+        for chunk in result.get("chunks") or []:
+            start, end = chunk.get("timestamp") or (None, None)
+            word = (chunk.get("text") or "").strip()
+            if word and start is not None:
+                words.append({"word": word, "start": round(start, 3),
+                              "end": round(end if end is not None else start, 3)})
         words_path = out.with_suffix(".words.json")
         words_path.write_text(json.dumps(words, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         answer["words_file"] = str(words_path)
@@ -337,27 +470,15 @@ def speak(
 
 @tool
 def list_voices() -> dict:
-    """List the available Kokoro voices (grouped by language) and the supported languages.
+    """List the preset voices, the voices saved with speak(save_voice=...) and the languages.
 
-    The voice name says language and gender: "af_heart" = American English, female.
+    Every voice speaks every language; preset voices sound most natural in their own.
     """
-    from huggingface_hub import list_repo_files, snapshot_download
-
-    try:
-        files = list_repo_files(KOKORO_REPO)
-    except Exception:  # offline: fall back to what is in the cache
-        cache = Path(snapshot_download(KOKORO_REPO, local_files_only=True))
-        files = [str(p.relative_to(cache)) for p in cache.glob("voices/*.pt")]
-    voices = sorted(Path(f).stem for f in files if f.startswith("voices/") and f.endswith(".pt"))
-    by_language: dict[str, list[str]] = {}
-    for language, (code, _) in LANGUAGES.items():
-        if language == "en-us":
-            continue  # same as "en"
-        by_language[language] = [v for v in voices if VOICE_NAME.match(v) and v[0] == code]
     return {
-        "voices": by_language,
-        "defaults": {lang: DEFAULT_VOICES[code] for lang, (code, _) in LANGUAGES.items()},
-        "languages": {lang: name for lang, (_, name) in LANGUAGES.items()},
+        "preset": {name: {"description": desc, "native_language": lang} for name, (desc, lang) in SPEAKERS.items()},
+        "saved": _saved_voices(),
+        "defaults": {code: DEFAULT_SPEAKERS.get(code, "aiden") for code in LANGUAGES},
+        "languages": LANGUAGES,
     }
 
 
@@ -381,16 +502,7 @@ def transcribe(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmp:
-        wav = Path(tmp) / "audio.wav"
-        _ffmpeg("-i", str(src), "-vn", "-ac", "1", "-ar", "16000", str(wav))
-        asr = MODELS.get_asr()
-        generate_kwargs: dict[str, Any] = {"task": "transcribe"}
-        if language:
-            generate_kwargs["language"] = language
-        with MODELS.lock:
-            result = asr(str(wav), return_timestamps=True, chunk_length_s=30,
-                         batch_size=8, generate_kwargs=generate_kwargs)
-            MODELS.touch()
+        result = _asr(_as_wav(src, tmp, 16000), language, words=False)
 
     text = (result.get("text") or "").strip()
     txt_path = out_dir / f"{src.stem}.txt"

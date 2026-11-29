@@ -55,7 +55,7 @@ ARG SPICEBRIDGE_VERSION=1.3.0
 ARG OPENCODE_VERSION=2.3.2
 
 # Defaults of the documented settings (README, .env.example), plus image constants
-# such as TORCH_VERSION/TORCH_INDEX and KOKORO_VERSION that belong to this build.
+# such as TORCH_VERSION/TORCH_INDEX and QWEN_TTS_VERSION that belong to this build.
 ENV DEBIAN_FRONTEND=noninteractive \
     TZ=Etc/UTC \
     LANG=C.UTF-8 \
@@ -84,7 +84,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     ENABLE_NGSPICE=1 \
     ENABLE_VOICE=0 \
     ENABLE_OPENCODE=0 \
-    KOKORO_VERSION=0.9.4 \
+    QWEN_TTS_VERSION=0.1.1 \
     TORCH_VERSION=2.11.0 \
     TORCH_INDEX=https://download.pytorch.org/whl/cu128 \
     HF_HOME=/workspace/.cache/huggingface \
