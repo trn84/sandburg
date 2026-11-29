@@ -42,9 +42,9 @@ TS_AUTHKEY=tskey-auth-...   # Reusable + Ephemeral, see .env.example
 TS_HOSTNAME=sandburg-server # a different name if you also run a pod
 ```
 
-Tailscale only makes outgoing connections, so the server needs no open port and no firewall rule. Everything is then reachable as on a pod: the dashboard at `http://sandburg-server`, the other interfaces at `http://sandburg-server:<port>`, including ComfyUI. Your tailnet is the security boundary, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls). The web interfaces need no further login layer on top of that.
+Tailscale only makes outgoing connections, so the server needs no open port and no firewall rule. Everything is then reachable as on a pod: the dashboard at `http://sandburg-server`, the other interfaces at `http://sandburg-server:<port>`, including ComfyUI. As on a pod, the web interfaces need no password: your tailnet is the login, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls).
 
-Leave `PUBLISH_ADDR` empty, so the ports docker compose publishes stay on the server's `127.0.0.1`. The container log then warns that `BIND_ADDR=0.0.0.0` makes the services reachable outside the tailnet: inside the container that is needed for the published ports, and with `PUBLISH_ADDR` empty they are only reachable from the server itself.
+With Tailscale, only MCP (9090) and the file server (8090) remain reachable through the ports docker compose publishes, both protected by the token. The web interfaces are only reachable through the tailnet: they listen on `127.0.0.2` inside the container, behind a gate that only Tailscale reaches. Leave `PUBLISH_ADDR` empty, so 9090 and 8090 stay on the server's `127.0.0.1`. The container log notes that `BIND_ADDR=0.0.0.0` lets those two listen beyond localhost; under docker compose that is what publishes them.
 
 In the plugin, the address is the Tailscale name (`TS_HOSTNAME`) and the token is the server's.
 

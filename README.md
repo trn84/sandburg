@@ -90,20 +90,20 @@ It also works without the plugin: copy `client/mcp.json.example` into your proje
 
 Without MagicDNS, enter the pod's 100.x IP instead of `sandburg` (`tailscale status`). If an old pod with the same name is still in the tailnet, Tailscale assigns `sandburg-1`. Ephemeral keys avoid this.
 
-**Other interfaces in the tailnet:**
+**Other interfaces in the tailnet** (no password: the tailnet is the login, see [Security](#security)):
 
 - Dashboard with a card per service and links to the web interfaces below: `http://sandburg` (port 80, `ENABLE_DASHBOARD=0` turns it off)
-- Desktop with Blender, FreeCAD and browser: `http://sandburg:6080/vnc.html` (password in `/workspace/.vnc-password`)
+- Desktop with Blender, FreeCAD and browser: `http://sandburg:6080/vnc.html`
 - ComfyUI: `http://sandburg:8188`
 - OpenCode (with `ENABLE_OPENCODE=1`): `http://sandburg:4096`, see below
-- Web terminal (with `ENABLE_TERMINAL=1` and `TERMINAL_PASSWORD`): `http://sandburg:7681`, zsh with oh-my-zsh and Powerlevel10k, starting in `/workspace/projects`. Log in with `TERMINAL_USER` (default `sandburg`) and the password. The prompt uses Nerd Font icons: install [MesloLGS NF](https://github.com/romkatv/powerlevel10k#manual-font-installation) on the machine you browse from, otherwise you see placeholder boxes. Each browser tab is its own shell and ends when the tab closes
+- Web terminal (with `ENABLE_TERMINAL=1`): `http://sandburg:7681`, zsh with oh-my-zsh and Powerlevel10k, starting in `/workspace/projects`. The prompt uses Nerd Font icons: install [MesloLGS NF](https://github.com/romkatv/powerlevel10k#manual-font-installation) on the machine you browse from, otherwise you see placeholder boxes. Each browser tab is its own shell and ends when the tab closes
 
 ### OpenCode in the browser
 
 As an alternative to Claude Code, the Sandburg can run [OpenCode](https://opencode.ai) itself: a coding agent with a web interface that works with any LLM (OpenRouter, OpenAI, Anthropic, Gemini, an OpenAI-compatible endpoint …). Nothing needs to be installed on your machine; a browser in the tailnet is enough.
 
 1. Set `ENABLE_OPENCODE=1` on the pod.
-2. Open `http://sandburg:4096` and log in as user `opencode` with the Sandburg token as the password. OpenCode works in `/workspace/projects`.
+2. Open `http://sandburg:4096`. OpenCode works in `/workspace/projects`.
 3. Choose a provider and model in OpenCode and enter the API key. The key is stored on the volume. Alternatively, set the provider's usual variable on the pod, e.g. `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`.
 
 All enabled services are preconfigured as MCP servers, and OpenCode receives the same instructions as the plugin's skill (folders, which service for what), adapted for working on the pod. The agent also has a shell on the pod and works directly in `/workspace/projects`. You fetch results through the [file server](#5-exchange-files), and sessions persist on the volume under `/workspace/.sandburg/opencode`.
@@ -193,23 +193,24 @@ Also:
 | `TS_AUTHKEY` | – | Tailscale auth key; empty = Tailscale off |
 | `TS_HOSTNAME` | `sandburg` | Name in the tailnet |
 | `SANDBURG_TOKEN` | generated | Token for the MCP proxy, the file server and OpenCode. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -` |
-| `VNC_PASSWORD` | generated | Password for the desktop |
+| `VNC_PASSWORD` | generated | Password for the desktop, only without Tailscale (stored in `/workspace/.vnc-password`) |
 | `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_COMFYUI`, `_DASHBOARD` | `1` | Disable individual services (`0`) |
 | `ENABLE_VOICE`, `ENABLE_OPENCODE`, `ENABLE_TERMINAL` | `0` | Enable optional services (`1`) |
-| `TERMINAL_PASSWORD` | – | Password for the web terminal, at least 12 characters. Required with `ENABLE_TERMINAL=1`; without it the terminal stays off |
-| `TERMINAL_USER` | `sandburg` | Login name for the web terminal (not a Linux user: the shell runs as root) |
+| `TERMINAL_PASSWORD` | – | Only without Tailscale: password for the web terminal, at least 12 characters. Required there with `ENABLE_TERMINAL=1`; without it the terminal stays off |
+| `TERMINAL_USER` | `sandburg` | Only without Tailscale: login name for the web terminal (not a Linux user: the shell runs as root) |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |
 | `OPENCODE_CONFIG_FILE` | – | Only for `docker compose`: own OpenCode settings, e.g. `./opencode.jsonc` (see `opencode.jsonc.example`) |
 | `DASHBOARD_PORT` | `8080` | Only for `docker compose`: host port for the dashboard (port 80 in the container) |
 | `DASHBOARD_HOST` | `TS_HOSTNAME` with Tailscale, otherwise `localhost` | Host name or IP in the dashboard's links and the startup summary, e.g. the server's address with `PUBLISH_ADDR` |
-| `BIND_ADDR` | `127.0.0.1` | Listen address of all services. `docker compose` sets `0.0.0.0` and publishes the ports on the host. Leave it on a pod: ComfyUI has no authentication |
+| `BIND_ADDR` | `127.0.0.1` | Listen address of the services: with Tailscale only of MCP and the file server (the web interfaces stay on `127.0.0.2`), without Tailscale of all. `docker compose` sets `0.0.0.0` and publishes the ports on the host. Leave it on a pod |
 
 ## Security
 
 - **Python execution:** Several services run arbitrary Python code (`execute_blender_code`, `execute_code` in FreeCAD, build123d), and OpenModelica's `run_script` can call shell commands via `system()`. Anyone who can reach the proxy and has the token effectively has a shell on the pod.
-- **The tailnet is the security boundary.** In userspace mode, Tailscale forwards all locally listening ports into the tailnet, including the internal bridges of Blender (9876) and FreeCAD (9875), which have no authentication of their own. The same goes for SPICEBridge's schematic viewer (`open_viewer`, port 8080 by default), which is protected by its own token. Restrict access to the pod to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls).
-- **OpenCode:** Whoever logs in to OpenCode has a shell on the pod through the agent, and the agent's shell can read the token and API keys from its environment. That is why OpenCode's password is the token itself: a second password would not protect anything more.
-- **Web terminal:** It is a root shell on the pod, protected only by HTTP basic auth. The password protects the entrance, not the secrets: the shell can read the token and API keys like any other process on the pod. The connection is plain HTTP, which is fine inside the tailnet (encrypted by WireGuard) but not on an intranet via `PUBLISH_ADDR`. That is why it is off by default and needs its own password of at least 12 characters.
+- **The tailnet is the login.** The web interfaces (dashboard, desktop, ComfyUI, OpenCode, web terminal) have no password of their own when Tailscale is on: whoever is in your tailnet can open them. They listen on `127.0.0.2`, which Tailscale does not forward, behind [Caddy](https://caddyserver.com) on their usual ports. Caddy only passes requests addressed to the pod itself (its tailnet name, an IP address or `DASHBOARD_HOST`), so a web page you visit cannot reach them by pointing its own domain at the pod (DNS rebinding). MCP (9090) and the file server (8090) always need the token. Without Tailscale, every interface has its own password as before (desktop: `/workspace/.vnc-password`, OpenCode: user `opencode` and the token, terminal: `TERMINAL_USER` and `TERMINAL_PASSWORD`; ComfyUI stays on `127.0.0.1`).
+- **The tailnet is the security boundary.** In userspace mode, Tailscale forwards all ports listening on `127.0.0.1` into the tailnet, including the internal bridges of Blender (9876) and FreeCAD (9875), which have no authentication of their own. The same goes for SPICEBridge's schematic viewer (`open_viewer`, port 8080 by default), which is protected by its own token. Restrict access to the pod to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls).
+- **OpenCode:** Whoever opens OpenCode has a shell on the pod through the agent, and the agent's shell can read the token and API keys from its environment. That is why, without Tailscale, OpenCode's password is the token itself: a second password would not protect anything more.
+- **Web terminal:** It is a root shell on the pod, which can read the token and API keys like any other process on the pod. That is why it is off by default. With Tailscale, the tailnet is its login. Without, it is protected only by HTTP basic auth with its own password of at least 12 characters, over plain HTTP: fine through an SSH tunnel, but readable on an intranet via `PUBLISH_ADDR`.
 - **Browser and third-party websites:** Third-party pages may try to slip instructions to Claude (prompt injection), and the same session has tools that execute code. The pod is an isolated, disposable environment, but still: don't store important logins (Google, banking, company accounts) in the pod's browser.
 - **Don't expose ports in RunPod.** As an exception, without Tailscale: `BIND_ADDR=0.0.0.0`, expose only ports 9090 and 8090, and use a long `SANDBURG_TOKEN`. All other services then listen on all interfaces as well, so never expose 8188 (ComfyUI has no authentication), 6080, 4096 or 7681.
 - **Token on your machine:** The plugin also stores the token in `~/.config/sandburg/config` (readable only by you) so the `sandburg` command can use it.

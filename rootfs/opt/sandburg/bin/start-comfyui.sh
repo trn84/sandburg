@@ -12,6 +12,7 @@ if ! nvidia-smi -L > /dev/null 2>&1; then
     extra+=(--cpu)
 fi
 cd /opt/ComfyUI
-# The web UI has no authentication. BIND_ADDR is 127.0.0.1 except under
-# docker compose; Tailscale forwards to 127.0.0.1 anyway.
-exec /opt/ComfyUI/.venv/bin/python main.py --listen "${BIND_ADDR}" --port 8188 "${extra[@]}"
+# The web UI has no authentication. With Tailscale it sits behind the gate
+# (WEB_ADDR, see common.sh); without, BIND_ADDR is 127.0.0.1 except under
+# docker compose, which only publishes it on 127.0.0.1.
+exec /opt/ComfyUI/.venv/bin/python main.py --listen "${WEB_ADDR}" --port 8188 "${extra[@]}"

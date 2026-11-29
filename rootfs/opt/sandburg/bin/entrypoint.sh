@@ -50,8 +50,13 @@ export SANDBURG_TOKEN
 # everything that follows (start script, dashboard, summary) instead of failing
 # the whole pod. Only exactly "1" turns it on, because enabled() treats unset
 # as on and the terminal must default to off. The password is never logged.
+# With Tailscale the terminal is behind the gate and needs no password.
 if [ "${ENABLE_TERMINAL:-0}" = 1 ]; then
-    if [ -z "${TERMINAL_PASSWORD:-}" ]; then
+    if gated; then
+        if [ -n "${TERMINAL_PASSWORD:-}" ]; then
+            log "TERMINAL_PASSWORD is not used with Tailscale: the tailnet is the login"
+        fi
+    elif [ -z "${TERMINAL_PASSWORD:-}" ]; then
         log "ERROR: ENABLE_TERMINAL=1 but TERMINAL_PASSWORD is not set – web terminal stays off"
         ENABLE_TERMINAL=0
     elif [ "${#TERMINAL_PASSWORD}" -lt 12 ]; then
@@ -157,9 +162,11 @@ is_loopback() {
     esac
 }
 if ! is_loopback "${BIND_ADDR}"; then
-    log "WARNING: BIND_ADDR=${BIND_ADDR}: all services listen beyond localhost, including ComfyUI, which has no authentication. Only meant for docker compose, which publishes the ports on 127.0.0.1 by default; on a pod leave BIND_ADDR at 127.0.0.1 and never expose ports."
-    if [ -n "${TS_AUTHKEY:-}" ]; then
-        log "WARNING: Tailscale is active and already forwards to 127.0.0.1, so BIND_ADDR=${BIND_ADDR} only makes the services reachable outside the tailnet."
+    if gated; then
+        # The web interfaces stay behind the gate; only the token-protected ones move
+        log "NOTE: BIND_ADDR=${BIND_ADDR}: the MCP proxy and the file server (both token-protected) also listen beyond localhost. Under docker compose that is what publishes them; on a pod leave BIND_ADDR at 127.0.0.1."
+    else
+        log "WARNING: BIND_ADDR=${BIND_ADDR}: all services listen beyond localhost, including ComfyUI, which has no authentication. Only meant for docker compose, which publishes the ports on 127.0.0.1 by default; on a pod leave BIND_ADDR at 127.0.0.1 and never expose ports."
     fi
 fi
 
@@ -194,15 +201,27 @@ servers="$(jq -r '.mcpServers | to_entries[] | select(.value.command != "/usr/lo
         echo " Dashboard (all services): ${dashboard_url}"
     fi
     echo " Files (browser/WebDAV): http://${host}:8090  user: sandburg, password: token"
-    echo " Desktop (noVNC): http://${host}:6080/vnc.html"
+    if gated; then
+        echo " Desktop (noVNC): http://${host}:6080/vnc.html"
+    else
+        echo " Desktop (noVNC): http://${host}:6080/vnc.html  password in ${WORKSPACE}/.vnc-password"
+    fi
     if enabled ENABLE_COMFYUI; then
         echo " ComfyUI web UI: http://${host}:8188"
     fi
     if enabled ENABLE_OPENCODE; then
-        echo " OpenCode (agent in the browser): http://${host}:4096  user: opencode, password: token"
+        if gated; then
+            echo " OpenCode (agent in the browser): http://${host}:4096"
+        else
+            echo " OpenCode (agent in the browser): http://${host}:4096  user: opencode, password: token"
+        fi
     fi
     if enabled ENABLE_TERMINAL; then
-        echo " Web terminal (zsh, root): http://${host}:7681  user: ${TERMINAL_USER:-sandburg}, password: TERMINAL_PASSWORD"
+        if gated; then
+            echo " Web terminal (zsh, root): http://${host}:7681"
+        else
+            echo " Web terminal (zsh, root): http://${host}:7681  user: ${TERMINAL_USER:-sandburg}, password: TERMINAL_PASSWORD"
+        fi
     fi
     if enabled ENABLE_VOICE; then
         echo " Voice: set up on first start (log: /var/log/sandburg/voice-setup.log)"

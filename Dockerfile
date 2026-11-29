@@ -66,6 +66,8 @@ ARG KICAD_MCP_REF=main
 ARG COMFYUI_REF=master
 ARG COMFY_MCP_VERSION=0.10.0
 ARG DUFS_VERSION=0.47.0
+ARG CADDY_VERSION=2.11.9
+ARG CADDY_SHA512=0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75
 ARG TTYD_VERSION=1.7.7
 ARG TTYD_SHA256=8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55
 ARG OHMYZSH_REF=c0140703a53eb0d22be44f7bac318d0baacc927c
@@ -146,6 +148,14 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 RUN curl -fsSL "https://github.com/sigoden/dufs/releases/download/v${DUFS_VERSION}/dufs-v${DUFS_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
         | tar -xz -C /usr/local/bin dufs \
     && dufs --version
+
+# --- Caddy (gate for the web interfaces when Tailscale is on) -----------------
+# Checked against the SHA-512 from the release's checksums.txt.
+RUN curl -fsSL -o /tmp/caddy.tar.gz "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz" \
+    && echo "${CADDY_SHA512}  /tmp/caddy.tar.gz" | sha512sum -c - \
+    && tar -xzf /tmp/caddy.tar.gz -C /usr/local/bin caddy \
+    && rm /tmp/caddy.tar.gz \
+    && caddy version
 
 # --- Web terminal (optional: ENABLE_TERMINAL=1) -------------------------------
 # ttyd serves a root shell in the browser, so its binary is checked against a

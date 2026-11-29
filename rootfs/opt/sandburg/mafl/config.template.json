@@ -33,7 +33,7 @@
       {
         "flag": "ENABLE_TERMINAL",
         "title": "Terminal",
-        "description": "zsh on the pod (root), password: TERMINAL_PASSWORD",
+        "description": "zsh on the pod, as root",
         "link": "http://${HOST}:7681",
         "icon": { "name": "mdi:console", "wrap": true }
       }

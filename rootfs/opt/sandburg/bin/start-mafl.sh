@@ -12,7 +12,7 @@ enabled ENABLE_DASHBOARD || idle "Dashboard disabled (ENABLE_DASHBOARD=0)"
 [ -s /run/sandburg/mafl-config.yml ] || { log "config /run/sandburg/mafl-config.yml missing"; exit 1; }
 ln -sf /run/sandburg/mafl-config.yml /opt/mafl/data/config.yml
 
-# Listens on BIND_ADDR like every other service (docker compose sets 0.0.0.0)
+# Behind the gate with Tailscale, else on BIND_ADDR (see WEB_ADDR in common.sh)
 cd /opt/mafl
-export HOST="${BIND_ADDR}" PORT=80
+export HOST="${WEB_ADDR}" PORT=80
 exec node server/index.mjs

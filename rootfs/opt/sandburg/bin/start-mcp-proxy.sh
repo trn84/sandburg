@@ -8,8 +8,8 @@ source /opt/sandburg/bin/common.sh
 # proxy: the MCP servers only connect to them on the first tool call, so the
 # services that don't need a GUI are usable right away.
 check() {
-    local name="$1" port="$2"
-    if wait_for_port "${port}" "${STARTUP_WAIT:-180}"; then
+    local name="$1" port="$2" addr="${3:-127.0.0.1}"
+    if wait_for_port "${port}" "${STARTUP_WAIT:-180}" "${addr}"; then
         log "${name} ready (port ${port})"
     else
         log "WARNING: ${name} is not listening on port ${port} – see /var/log/sandburg/${name}.log"
@@ -21,7 +21,8 @@ check() {
     {
         enabled ENABLE_BLENDER && check blender 9876 &
         enabled ENABLE_FREECAD && check freecad 9875 &
-        enabled ENABLE_COMFYUI && check comfyui 8188 &
+        # ComfyUI itself, not the gate in front of it
+        enabled ENABLE_COMFYUI && check comfyui 8188 "${WEB_LOCAL}" &
         wait
     } &
 )

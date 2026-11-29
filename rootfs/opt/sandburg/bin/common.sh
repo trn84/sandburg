@@ -9,6 +9,25 @@ log() {
     printf '[%s] [%s] %s\n' "$(date +%H:%M:%S)" "${LOG_TAG:-sandburg}" "$*"
 }
 
+# --- Web interfaces behind a gate when Tailscale is on -----------------------
+# Tailscale's userspace mode forwards every port on 127.0.0.1 into the tailnet,
+# but nothing on 127.0.0.2. With Tailscale, the web interfaces (dashboard,
+# noVNC, ComfyUI, OpenCode, terminal) therefore listen on 127.0.0.2, and Caddy
+# (start-caddy.sh) takes their usual ports on 127.0.0.1 and blocks requests for
+# foreign host names (DNS rebinding). The tailnet is the login, so they need no
+# password of their own. Without Tailscale (docker compose, intranet) they
+# listen on BIND_ADDR with their passwords as before. MCP (9090) and the file
+# server (8090) always keep the token.
+gated() { [ -n "${TS_AUTHKEY:-}" ]; }
+if gated; then
+    WEB_ADDR=127.0.0.2 # where the web interfaces listen
+    WEB_LOCAL=127.0.0.2 # where to reach them from inside the container
+else
+    WEB_ADDR="${BIND_ADDR:-127.0.0.1}"
+    WEB_LOCAL=127.0.0.1
+fi
+export WEB_ADDR WEB_LOCAL
+
 # true if the variable is 1/true/yes/on (unset = on)
 enabled() {
     case "${!1:-1}" in
@@ -24,11 +43,12 @@ idle() {
     exec sleep infinity
 }
 
-# Waits until a TCP port is listening locally. $1=port, $2=timeout in seconds
+# Waits until a TCP port is listening locally. $1=port, $2=timeout in seconds,
+# $3=address (default 127.0.0.1)
 wait_for_port() {
-    local port="$1" timeout="${2:-120}" i
+    local port="$1" timeout="${2:-120}" addr="${3:-127.0.0.1}" i
     for ((i = 0; i < timeout; i++)); do
-        if (exec 3<> "/dev/tcp/127.0.0.1/${port}") 2> /dev/null; then
+        if (exec 3<> "/dev/tcp/${addr}/${port}") 2> /dev/null; then
             return 0
         fi
         sleep 1
