@@ -66,6 +66,11 @@ ARG KICAD_MCP_REF=main
 ARG COMFYUI_REF=master
 ARG COMFY_MCP_VERSION=0.10.0
 ARG DUFS_VERSION=0.47.0
+ARG TTYD_VERSION=1.7.7
+ARG TTYD_SHA256=8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55
+ARG OHMYZSH_REF=c0140703a53eb0d22be44f7bac318d0baacc927c
+ARG P10K_REF=604f19a9eaa18e76db2e60b8d446d5f879065f90
+ARG ZSH_AUTOSUGGESTIONS_REF=85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5
 ARG BUILD123D_MCP_VERSION=0.3.91
 ARG INKSCAPE_PPA=inkscape.dev/stable
 ARG NODE_MAJOR=22
@@ -105,6 +110,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     ENABLE_NGSPICE=1 \
     ENABLE_VOICE=0 \
     ENABLE_OPENCODE=0 \
+    ENABLE_TERMINAL=0 \
     QWEN_TTS_VERSION=0.1.1 \
     TORCH_VERSION=2.11.0 \
     TORCH_INDEX=https://download.pytorch.org/whl/cu128 \
@@ -130,7 +136,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcb-xfixes0 libxcb-glx0 \
         libwayland-client0 libwayland-cursor0 libwayland-egl1 libdecor-0-0 \
         libfontconfig1 libfreetype6 libdbus-1-3 libnss3 libasound2t64 libpulse0 \
-        fonts-dejavu-core ffmpeg potrace \
+        fonts-dejavu-core ffmpeg potrace zsh \
     && rm -rf /var/lib/apt/lists/*
 
 # --- uv (Python package/tool manager) -----------------------------------------
@@ -140,6 +146,23 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 RUN curl -fsSL "https://github.com/sigoden/dufs/releases/download/v${DUFS_VERSION}/dufs-v${DUFS_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
         | tar -xz -C /usr/local/bin dufs \
     && dufs --version
+
+# --- Web terminal (optional: ENABLE_TERMINAL=1) -------------------------------
+# ttyd serves a root shell in the browser, so its binary is checked against a
+# pinned SHA-256 (from the release's SHA256SUMS). The shell is zsh with
+# oh-my-zsh, Powerlevel10k and zsh-autosuggestions from pinned commits.
+# gitstatusd, which Powerlevel10k otherwise downloads on first use, is fetched
+# here so a session needs no network.
+RUN curl -fsSL -o /usr/local/bin/ttyd "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION}/ttyd.x86_64" \
+    && echo "${TTYD_SHA256}  /usr/local/bin/ttyd" | sha256sum -c - \
+    && chmod +x /usr/local/bin/ttyd \
+    && ttyd --version \
+    && fetch() { git init -q "$1" && git -C "$1" fetch -q --depth 1 "$2" "$3" && git -C "$1" checkout -q FETCH_HEAD && rm -rf "$1/.git"; } \
+    && fetch /opt/ohmyzsh https://github.com/ohmyzsh/ohmyzsh.git "${OHMYZSH_REF}" \
+    && fetch /opt/ohmyzsh/custom/themes/powerlevel10k https://github.com/romkatv/powerlevel10k.git "${P10K_REF}" \
+    && fetch /opt/ohmyzsh/custom/plugins/zsh-autosuggestions https://github.com/zsh-users/zsh-autosuggestions.git "${ZSH_AUTOSUGGESTIONS_REF}" \
+    && GITSTATUS_CACHE_DIR=/opt/gitstatus /opt/ohmyzsh/custom/themes/powerlevel10k/gitstatus/install \
+    && ls /opt/gitstatus/gitstatusd-*
 
 # --- Tailscale ----------------------------------------------------------------
 RUN curl -fsSL https://tailscale.com/install.sh | sh \
@@ -298,8 +321,8 @@ WORKDIR /workspace
 
 # For documentation only – in normal operation everything goes through Tailscale.
 # 9090 = MCP proxy, 8090 = file server, 6080 = noVNC, 8188 = ComfyUI web UI,
-# 4096 = OpenCode web UI, 80 = Mafl dashboard
-EXPOSE 80 9090 8090 6080 8188 4096
+# 4096 = OpenCode web UI, 80 = Mafl dashboard, 7681 = web terminal (ttyd)
+EXPOSE 80 9090 8090 6080 8188 4096 7681
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
     CMD curl -fsS http://127.0.0.1:9090/_healthz > /dev/null || exit 1
