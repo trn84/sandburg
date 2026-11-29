@@ -65,7 +65,9 @@ Tailscale runs in userspace mode and needs neither `/dev/net/tun` nor extra priv
 | Container Disk | 50 GB |
 | Volume Disk | 50 GB or more (PyTorch for ComfyUI, FLUX.2 klein with about 12.5 GB, speech models), mount path `/workspace` |
 | Expose HTTP/TCP Ports | **none**, everything goes through Tailscale |
-| Environment Variables | `TS_AUTHKEY` (ideally as a RunPod secret); optional `SANDBURG_TOKEN`, `TS_HOSTNAME`, `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with an API key such as `OPENROUTER_API_KEY` |
+| Environment Variables | `TS_AUTHKEY={{ RUNPOD_SECRET_ts_authkey }}`, `SANDBURG_TOKEN={{ RUNPOD_SECRET_sandburg_token }}` (create both under RunPod → **Secrets**); optional `TS_HOSTNAME`, `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with an API key such as `OPENROUTER_API_KEY` |
+
+The text for the template's README field, also for a public template, is in [docs/runpod-template.md](docs/runpod-template.md).
 
 After the first start the token is stored in `/workspace/.sandburg-token`, unless you set `SANDBURG_TOKEN` yourself. With a volume, the token, browser profile, projects and models persist across restarts. The Tailscale node does not: each start joins as a new ephemeral node under the same name, and the pod leaves the tailnet as soon as it stops.
 

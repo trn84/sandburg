@@ -1,0 +1,81 @@
+# Sandburg
+
+A workshop in the cloud for Claude Code: Blender, FreeCAD, KiCad, build123d, Inkscape, OpenModelica, ngspice, ComfyUI and a browser on a GPU pod, each with a ready-to-use MCP server.
+
+## Description
+
+Sandburg turns a RunPod GPU pod into a remote workshop for [Claude Code](https://claude.com/claude-code). The pod joins your Tailscale network, so no port is open to the internet. Your local Claude Code then works with the programs on the pod as if they were installed on your machine: it models parts in FreeCAD or build123d, renders scenes in Blender on the GPU, designs circuit boards in KiCad, simulates circuits and physical systems, and generates images with FLUX.2 [klein] in ComfyUI. The files it creates are downloaded to your machine on their own.
+
+Blender, FreeCAD and the browser run visibly on a virtual desktop, which you can watch and take over in your browser. Speech output and transcription (`ENABLE_VOICE=1`) and OpenCode, an agent in the browser for any LLM (`ENABLE_OPENCODE=1`), are optional.
+
+Source and full documentation: <https://github.com/trn84/sandburg>
+
+## Getting Started
+
+### Dependencies
+
+* A [Tailscale](https://tailscale.com) account (the free plan is enough), with the machine running Claude Code in the same tailnet.
+* [Claude Code](https://claude.com/claude-code) on your machine.
+* Two RunPod secrets, created once under **Secrets** with exactly these names:
+
+| Secret name | Value |
+|---|---|
+| `ts_authkey` | A Tailscale auth key from <https://login.tailscale.com/admin/settings/keys>. Tick **Reusable** and **Ephemeral**. |
+| `sandburg_token` | A long random string, e.g. the output of `openssl rand -hex 24`. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -`. |
+
+The template reads them as `{{ RUNPOD_SECRET_ts_authkey }}` and `{{ RUNPOD_SECRET_sandburg_token }}`, so the key and the token never appear in plain text in the template or in your pod's settings. Create both before you deploy.
+
+### Using the template
+
+1. Deploy a pod from this template.
+   * **GPU:** any NVIDIA GPU. 24 GB of VRAM or more leaves room for ComfyUI and Blender at the same time.
+   * **Volume:** keep the template's volume (50 GB or more at `/workspace`). It holds your projects, the models and the browser profile. Attach a network volume instead if your data should survive terminating the pod.
+   * **Ports:** expose none. Everything goes through Tailscale.
+   * **Optional variables:** `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with an API key such as `OPENROUTER_API_KEY` (best as a secret too), `ENABLE_BLENDER=0`, `ENABLE_KICAD=0` … to switch off services you don't need, `TS_HOSTNAME` for a different name in your tailnet (default `sandburg`).
+2. Wait for the first start. PyTorch (about 8 GB) and FLUX.2 klein (about 12.5 GB) are downloaded to the volume once; later starts are fast.
+3. Connect Claude Code on your machine:
+
+```
+claude plugin marketplace add trn84/sandburg
+claude plugin install sandburg@sandburg
+```
+
+4. In a Claude Code session, run `/plugin configure sandburg@sandburg`. Enter `sandburg` as the address (or your `TS_HOSTNAME`) and the value of your `sandburg_token` secret as the token. Claude can now use all services.
+
+From any device in your tailnet you can also open:
+
+| What | Address | Login |
+|---|---|---|
+| Desktop with Blender, FreeCAD and the browser | `http://sandburg:6080/vnc.html` | Password in `/workspace/.vnc-password` |
+| Files | `http://sandburg:8090` | User `sandburg`, password: your token |
+| ComfyUI | `http://sandburg:8188` | – |
+| OpenCode (with `ENABLE_OPENCODE=1`) | `http://sandburg:4096` | User `opencode`, password: your token |
+
+**Security:** your tailnet is the boundary. Anyone who can reach the pod and has the token effectively has a shell on it, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls). Don't expose ports in RunPod: ComfyUI has no authentication.
+
+## Help
+
+* **`sandburg` is not found:** check that your machine is in the same tailnet and the pod shows up in `tailscale status`. If an old pod with the same name is still listed, the new one is called `sandburg-1`; ephemeral auth keys avoid this.
+* **The plugin reports 401:** the token in the plugin doesn't match your `sandburg_token` secret. Run `/plugin configure sandburg@sandburg` again.
+* **ComfyUI doesn't respond after the first start:** PyTorch is still being installed, see `/var/log/sandburg/comfyui.log`. FLUX.2 klein downloads in the background (`comfyui-models-setup.log`).
+* **Blender or FreeCAD tools don't respond:** open the desktop and check that the MCP server is running in the program.
+
+In the RunPod web terminal, this shows processes, ports, the proxy, Tailscale and the GPU:
+
+```
+sandburg-status
+tail -f /var/log/sandburg/comfyui.log   # or blender.log, freecad.log, voice-setup.log, opencode.log
+```
+
+## Authors
+
+Bugra Turan
+[@trn84](https://github.com/trn84)
+
+## Version History
+
+* 2026-11
+    * ComfyUI comes with FLUX.2 [klein] 4B instead of the optional Hunyuan3D image-to-3D model
+    * Far fewer settings; OpenCode uses the Sandburg token as its password
+* 2026-10
+    * Initial release
