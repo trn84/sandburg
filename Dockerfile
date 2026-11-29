@@ -32,15 +32,19 @@ RUN git clone --depth 1 --branch "${MCP_PROXY_VERSION}" https://github.com/tbxar
 # Built on a glibc Node image (upstream uses Alpine) and only the build output
 # is copied into the Sandburg. Pinned to a commit, not a tag: the last release
 # (v0.15.4) is from 2024.
+# Nitro bakes the config folder into the build as an absolute path, <build
+# dir>/data. So the build runs in /opt/mafl, where the output ends up in the
+# Sandburg, and the grep fails the build if that path ever changes.
 FROM node:22-bookworm AS mafl
 ARG MAFL_REF=7090a1a29d7f920c72af83833e7cacb6592327ee
-RUN git init /src \
-    && cd /src \
+RUN git init /opt/mafl \
+    && cd /opt/mafl \
     && git fetch --depth 1 https://github.com/hywax/mafl.git "${MAFL_REF}" \
     && git checkout --quiet FETCH_HEAD \
     && yarn install --frozen-lockfile \
     && yarn run build \
-    && test -f .output/server/index.mjs
+    && test -f .output/server/index.mjs \
+    && grep -q '"base":"/opt/mafl/data"' .output/server/chunks/nitro/nitro.mjs
 
 # ---------------------------------------------------------------------------
 # Stage 3: the Sandburg itself
@@ -278,10 +282,10 @@ RUN apt-get update \
 COPY --from=mcp-proxy /out/mcp-proxy /usr/local/bin/mcp-proxy
 
 # --- Mafl dashboard (ENABLE_DASHBOARD=1) ---------------------------------------
-# Mafl reads ./data/config.yml relative to its working directory, so it has to be
-# started from /opt/mafl. The config is generated at start from
+# Mafl reads its config from /opt/mafl/data/config.yml (fixed at build time,
+# see the mafl stage). The config is generated at start from
 # /opt/sandburg/mafl/config.template.json.
-COPY --from=mafl /src/.output /opt/mafl
+COPY --from=mafl /opt/mafl/.output /opt/mafl
 RUN mkdir -p /opt/mafl/data
 
 # --- Custom scripts & configuration ------------------------------------------
