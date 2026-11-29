@@ -29,6 +29,13 @@
         "description": "Coding agent in the browser, any LLM",
         "link": "http://${TS_HOSTNAME}:4096",
         "icon": { "name": "simple-icons:opencode", "wrap": true }
+      },
+      {
+        "flag": "ENABLE_TERMINAL",
+        "title": "Terminal",
+        "description": "zsh on the pod (root), password: TERMINAL_PASSWORD",
+        "link": "http://${TS_HOSTNAME}:7681",
+        "icon": { "name": "mdi:console", "wrap": true }
       }
     ],
     "MCP services": [
