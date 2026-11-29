@@ -1,0 +1,96 @@
+{
+  "title": "Sandburg",
+  "theme": "dark",
+  "checkUpdates": false,
+  "services": {
+    "Web interfaces": [
+      {
+        "title": "Files",
+        "description": "File server and WebDAV for /workspace/projects",
+        "link": "http://${TS_HOSTNAME}:8090",
+        "icon": { "name": "mdi:folder-network", "wrap": true }
+      },
+      {
+        "title": "Desktop",
+        "description": "Blender, FreeCAD and the browser via noVNC",
+        "link": "http://${TS_HOSTNAME}:6080/vnc.html",
+        "icon": { "name": "mdi:monitor", "wrap": true }
+      },
+      {
+        "flag": "ENABLE_COMFYUI",
+        "title": "ComfyUI",
+        "description": "Image generation web UI",
+        "link": "http://${TS_HOSTNAME}:8188",
+        "icon": { "name": "selfhst:comfyui" }
+      },
+      {
+        "flag": "ENABLE_OPENCODE",
+        "title": "OpenCode",
+        "description": "Coding agent in the browser, any LLM",
+        "link": "http://${TS_HOSTNAME}:4096",
+        "icon": { "name": "simple-icons:opencode", "wrap": true }
+      }
+    ],
+    "MCP services": [
+      {
+        "title": "MCP proxy",
+        "description": "http://${TS_HOSTNAME}:9090, bearer token required",
+        "icon": { "name": "simple-icons:modelcontextprotocol", "wrap": true }
+      },
+      {
+        "flag": "ENABLE_BLENDER",
+        "title": "Blender",
+        "description": "3D models, scenes, renders",
+        "icon": { "name": "simple-icons:blender", "wrap": true, "color": "#E87D0D" }
+      },
+      {
+        "flag": "ENABLE_FREECAD",
+        "title": "FreeCAD",
+        "description": "Parametric CAD, assemblies, FEM",
+        "icon": { "name": "simple-icons:freecad", "wrap": true }
+      },
+      {
+        "flag": "ENABLE_KICAD",
+        "title": "KiCad",
+        "description": "Schematics, PCBs, ERC/DRC, Gerber",
+        "icon": { "name": "simple-icons:kicad", "wrap": true }
+      },
+      {
+        "flag": "ENABLE_BUILD123D",
+        "title": "build123d",
+        "description": "CAD as Python code",
+        "icon": { "name": "tabler:cube-3d-sphere", "wrap": true }
+      },
+      {
+        "flag": "ENABLE_INKSCAPE",
+        "title": "Inkscape",
+        "description": "SVG checks, conversion, vectorizing",
+        "icon": { "name": "simple-icons:inkscape", "wrap": true }
+      },
+      {
+        "flag": "ENABLE_OPENMODELICA",
+        "title": "OpenModelica",
+        "description": "Physical system simulation",
+        "icon": { "name": "file-icons:modelica", "wrap": true }
+      },
+      {
+        "flag": "ENABLE_NGSPICE",
+        "title": "ngspice",
+        "description": "Circuit simulation",
+        "icon": { "name": "tabler:circuit-resistor", "wrap": true }
+      },
+      {
+        "flag": "ENABLE_BROWSER",
+        "title": "Browser",
+        "description": "Chromium via Playwright",
+        "icon": { "name": "simple-icons:playwright", "wrap": true, "color": "#2EAD33" }
+      },
+      {
+        "flag": "ENABLE_VOICE",
+        "title": "Voice",
+        "description": "Speech output and transcription",
+        "icon": { "name": "mdi:microphone", "wrap": true }
+      }
+    ]
+  }
+}
