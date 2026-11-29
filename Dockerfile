@@ -27,7 +27,23 @@ RUN git clone --depth 1 --branch "${MCP_PROXY_VERSION}" https://github.com/tbxar
     && /out/mcp-proxy -version
 
 # ---------------------------------------------------------------------------
-# Stage 2: the Sandburg itself
+# Stage 2: Mafl (dashboard, the landing page for all services on the tailnet)
+# ---------------------------------------------------------------------------
+# Built on a glibc Node image (upstream uses Alpine) and only the build output
+# is copied into the Sandburg. Pinned to a commit, not a tag: the last release
+# (v0.15.4) is from 2024.
+FROM node:22-bookworm AS mafl
+ARG MAFL_REF=7090a1a29d7f920c72af83833e7cacb6592327ee
+RUN git init /src \
+    && cd /src \
+    && git fetch --depth 1 https://github.com/hywax/mafl.git "${MAFL_REF}" \
+    && git checkout --quiet FETCH_HEAD \
+    && yarn install --frozen-lockfile \
+    && yarn run build \
+    && test -f .output/server/index.mjs
+
+# ---------------------------------------------------------------------------
+# Stage 3: the Sandburg itself
 # ---------------------------------------------------------------------------
 # Plain Ubuntu instead of an nvidia/cuda image: the NVIDIA Container Toolkit
 # mounts the driver, Blender only needs that, and PyTorch brings its own CUDA
@@ -77,6 +93,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     ENABLE_FREECAD=1 \
     ENABLE_KICAD=1 \
     ENABLE_COMFYUI=1 \
+    ENABLE_DASHBOARD=1 \
     ENABLE_BUILD123D=1 \
     ENABLE_INKSCAPE=1 \
     ENABLE_BROWSER=1 \
@@ -260,6 +277,13 @@ RUN apt-get update \
 # --- mcp-proxy (late, so a patch or version bump keeps the cache above) -------
 COPY --from=mcp-proxy /out/mcp-proxy /usr/local/bin/mcp-proxy
 
+# --- Mafl dashboard (ENABLE_DASHBOARD=1) ---------------------------------------
+# Mafl reads ./data/config.yml relative to its working directory, so it has to be
+# started from /opt/mafl. The config is generated at start from
+# /opt/sandburg/mafl/config.template.json.
+COPY --from=mafl /src/.output /opt/mafl
+RUN mkdir -p /opt/mafl/data
+
 # --- Custom scripts & configuration ------------------------------------------
 COPY rootfs/ /
 RUN chmod +x /opt/sandburg/bin/* \
@@ -270,8 +294,8 @@ WORKDIR /workspace
 
 # For documentation only – in normal operation everything goes through Tailscale.
 # 9090 = MCP proxy, 8090 = file server, 6080 = noVNC, 8188 = ComfyUI web UI,
-# 4096 = OpenCode web UI
-EXPOSE 9090 8090 6080 8188 4096
+# 4096 = OpenCode web UI, 80 = Mafl dashboard
+EXPOSE 80 9090 8090 6080 8188 4096
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
     CMD curl -fsS http://127.0.0.1:9090/_healthz > /dev/null || exit 1
