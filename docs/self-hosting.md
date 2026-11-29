@@ -18,6 +18,7 @@ docker compose up -d
 # Desktop: http://localhost:6080/vnc.html
 # ComfyUI: http://localhost:8188
 # OpenCode: http://localhost:4096                (with ENABLE_OPENCODE=1, user opencode)
+# Terminal: http://localhost:7681                (with ENABLE_TERMINAL=1 + TERMINAL_PASSWORD)
 ```
 
 To build the image yourself instead, run `docker compose up -d --build`. Run `pull` explicitly when you want the GHCR image: if the image is missing locally, `up` builds it instead of pulling it. Set `SANDBURG_IMAGE` in `.env` to use a different image or tag.
@@ -36,7 +37,8 @@ On a GPU server you can reach over SSH, start the container exactly as [on your 
 
 ```bash
 ssh -N -L 9090:127.0.0.1:9090 -L 8090:127.0.0.1:8090 \
-       -L 6080:127.0.0.1:6080 -L 8188:127.0.0.1:8188 -L 4096:127.0.0.1:4096 user@server
+       -L 6080:127.0.0.1:6080 -L 8188:127.0.0.1:8188 -L 4096:127.0.0.1:4096 \
+       -L 7681:127.0.0.1:7681 user@server
 ```
 
 Or once in `~/.ssh/config`, then `ssh -N sandburg-server`:
@@ -50,9 +52,10 @@ Host sandburg-server
     LocalForward 6080 127.0.0.1:6080
     LocalForward 8188 127.0.0.1:8188
     LocalForward 4096 127.0.0.1:4096
+    LocalForward 7681 127.0.0.1:7681
 ```
 
-While the tunnel is open, everything is reachable at the same `localhost` addresses as with a local container. Only 9090 (MCP) and 8090 (files) are needed for Claude Code. 6080 and 8188 are for the desktop and the ComfyUI web UI in your browser, 4096 for OpenCode.
+While the tunnel is open, everything is reachable at the same `localhost` addresses as with a local container. Only 9090 (MCP) and 8090 (files) are needed for Claude Code. 6080 and 8188 are for the desktop and the ComfyUI web UI in your browser, 4096 for OpenCode, 7681 for the web terminal.
 
 The address in the plugin is therefore `127.0.0.1`, but the token is the **server's**: `SANDBURG_TOKEN` from the `.env` on the server, or `workspace/.sandburg-token` there if you left it empty. The token in a `.env` on your own machine does not apply. With the wrong token, all MCP servers fail with HTTP 401. To read it on the server:
 
@@ -68,7 +71,7 @@ If your machine can reach the server directly, e.g. because the server is in an 
 PUBLISH_ADDR=10.8.0.5   # the server's intranet IP; 0.0.0.0 = all interfaces
 ```
 
-Then `docker compose up -d`, and everything is reachable at `http://10.8.0.5:9090/...`, `:8090`, `:6080/vnc.html` and `:4096`. `PUBLISH_ADDR` covers MCP, files, noVNC and OpenCode, which are protected by `SANDBURG_TOKEN` (OpenCode too) and the VNC password. Everyone in that network can reach these ports, in an institute's intranet possibly thousands of people, so use a long `SANDBURG_TOKEN`. The connection is plain HTTP: the VPN encrypts the way from your machine into the intranet, but not inside it. The VNC password is limited to 8 characters by VNC itself.
+Then `docker compose up -d`, and everything is reachable at `http://10.8.0.5:9090/...`, `:8090`, `:6080/vnc.html`, `:4096` and `:7681`. `PUBLISH_ADDR` covers MCP, files, noVNC, OpenCode and the web terminal, which are protected by `SANDBURG_TOKEN` (OpenCode too), the VNC password and `TERMINAL_PASSWORD`. Everyone in that network can reach these ports, in an institute's intranet possibly thousands of people, so use a long `SANDBURG_TOKEN`. The connection is plain HTTP: the VPN encrypts the way from your machine into the intranet, but not inside it. The VNC password is limited to 8 characters by VNC itself.
 
 ComfyUI (8188) always stays on `127.0.0.1`. It has no authentication: anyone who reaches the port could run workflows and install custom nodes, i.e. run code in the container. Claude Code doesn't need the port (it talks to ComfyUI through MCP), only the web UI in your browser does. Forward just that port with `ssh -N -L 8188:127.0.0.1:8188 user@server`.
 

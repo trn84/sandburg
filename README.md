@@ -96,6 +96,7 @@ Without MagicDNS, enter the pod's 100.x IP instead of `sandburg` (`tailscale sta
 - Desktop with Blender, FreeCAD and browser: `http://sandburg:6080/vnc.html` (password in `/workspace/.vnc-password`)
 - ComfyUI: `http://sandburg:8188`
 - OpenCode (with `ENABLE_OPENCODE=1`): `http://sandburg:4096`, see below
+- Web terminal (with `ENABLE_TERMINAL=1` and `TERMINAL_PASSWORD`): `http://sandburg:7681`, zsh with oh-my-zsh and Powerlevel10k, starting in `/workspace/projects`. Log in with `TERMINAL_USER` (default `sandburg`) and the password. The prompt uses Nerd Font icons: install [MesloLGS NF](https://github.com/romkatv/powerlevel10k#manual-font-installation) on the machine you browse from, otherwise you see placeholder boxes. Each browser tab is its own shell and ends when the tab closes
 
 ### OpenCode in the browser
 
@@ -194,7 +195,9 @@ Also:
 | `SANDBURG_TOKEN` | generated | Token for the MCP proxy, the file server and OpenCode. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -` |
 | `VNC_PASSWORD` | generated | Password for the desktop |
 | `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_COMFYUI`, `_DASHBOARD` | `1` | Disable individual services (`0`) |
-| `ENABLE_VOICE`, `ENABLE_OPENCODE` | `0` | Enable optional services (`1`) |
+| `ENABLE_VOICE`, `ENABLE_OPENCODE`, `ENABLE_TERMINAL` | `0` | Enable optional services (`1`) |
+| `TERMINAL_PASSWORD` | – | Password for the web terminal, at least 12 characters. Required with `ENABLE_TERMINAL=1`; without it the terminal stays off |
+| `TERMINAL_USER` | `sandburg` | Login name for the web terminal (not a Linux user: the shell runs as root) |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |
 | `OPENCODE_CONFIG_FILE` | – | Only for `docker compose`: own OpenCode settings, e.g. `./opencode.jsonc` (see `opencode.jsonc.example`) |
 | `BIND_ADDR` | `127.0.0.1` | Listen address of all services. `docker compose` sets `0.0.0.0` and publishes the ports on the host. Leave it on a pod: ComfyUI has no authentication |
@@ -204,8 +207,9 @@ Also:
 - **Python execution:** Several services run arbitrary Python code (`execute_blender_code`, `execute_code` in FreeCAD, build123d), and OpenModelica's `run_script` can call shell commands via `system()`. Anyone who can reach the proxy and has the token effectively has a shell on the pod.
 - **The tailnet is the security boundary.** In userspace mode, Tailscale forwards all locally listening ports into the tailnet, including the internal bridges of Blender (9876) and FreeCAD (9875), which have no authentication of their own. The same goes for SPICEBridge's schematic viewer (`open_viewer`, port 8080 by default), which is protected by its own token. Restrict access to the pod to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls).
 - **OpenCode:** Whoever logs in to OpenCode has a shell on the pod through the agent, and the agent's shell can read the token and API keys from its environment. That is why OpenCode's password is the token itself: a second password would not protect anything more.
+- **Web terminal:** It is a root shell on the pod, protected only by HTTP basic auth. The password protects the entrance, not the secrets: the shell can read the token and API keys like any other process on the pod. The connection is plain HTTP, which is fine inside the tailnet (encrypted by WireGuard) but not on an intranet via `PUBLISH_ADDR`. That is why it is off by default and needs its own password of at least 12 characters.
 - **Browser and third-party websites:** Third-party pages may try to slip instructions to Claude (prompt injection), and the same session has tools that execute code. The pod is an isolated, disposable environment, but still: don't store important logins (Google, banking, company accounts) in the pod's browser.
-- **Don't expose ports in RunPod.** As an exception, without Tailscale: `BIND_ADDR=0.0.0.0`, expose only ports 9090 and 8090, and use a long `SANDBURG_TOKEN`. All other services then listen on all interfaces as well, so never expose 8188 (ComfyUI has no authentication), 6080 or 4096.
+- **Don't expose ports in RunPod.** As an exception, without Tailscale: `BIND_ADDR=0.0.0.0`, expose only ports 9090 and 8090, and use a long `SANDBURG_TOKEN`. All other services then listen on all interfaces as well, so never expose 8188 (ComfyUI has no authentication), 6080, 4096 or 7681.
 - **Token on your machine:** The plugin also stores the token in `~/.config/sandburg/config` (readable only by you) so the `sandburg` command can use it.
 
 ## Troubleshooting

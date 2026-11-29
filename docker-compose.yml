@@ -7,7 +7,8 @@
 # (PUBLISH_ADDR in .env, ComfyUI always 127.0.0.1), e.g. http://localhost:9090/blender/mcp and
 # http://localhost:6080/vnc.html, files at http://localhost:8090,
 # OpenCode (ENABLE_OPENCODE=1) at http://localhost:4096,
-# dashboard at http://localhost:8080 (DASHBOARD_PORT in .env)
+# dashboard at http://localhost:8080 (DASHBOARD_PORT in .env),
+# web terminal (ENABLE_TERMINAL=1 + TERMINAL_PASSWORD) at http://localhost:7681
 services:
   sandburg:
     build: .
@@ -24,11 +25,12 @@ services:
       # Own OpenCode settings (OPENCODE_CONFIG_FILE in .env, see opencode.jsonc.example)
       - ${OPENCODE_CONFIG_FILE:-./opencode.jsonc.example}:/etc/sandburg/opencode.jsonc:ro
     ports:
-      # Token / password protected: MCP, files, noVNC, OpenCode
+      # Token / password protected: MCP, files, noVNC, OpenCode, web terminal
       - "${PUBLISH_ADDR:-127.0.0.1}:9090:9090"
       - "${PUBLISH_ADDR:-127.0.0.1}:8090:8090"
       - "${PUBLISH_ADDR:-127.0.0.1}:6080:6080"
       - "${PUBLISH_ADDR:-127.0.0.1}:4096:4096"
+      - "${PUBLISH_ADDR:-127.0.0.1}:7681:7681"
       # Dashboard: only links, no secrets. Port 80 inside the container, 8080 on the
       # host by default because binding 80 needs root on most hosts
       - "${PUBLISH_ADDR:-127.0.0.1}:${DASHBOARD_PORT:-8080}:80"
