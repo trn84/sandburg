@@ -201,7 +201,7 @@ Also:
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |
 | `OPENCODE_CONFIG_FILE` | – | Only for `docker compose`: own OpenCode settings, e.g. `./opencode.jsonc` (see `opencode.jsonc.example`) |
 | `DASHBOARD_PORT` | `8080` | Only for `docker compose`: host port for the dashboard (port 80 in the container) |
-| `DASHBOARD_HOST` | `TS_HOSTNAME` with Tailscale, otherwise `localhost` | Host name or IP in the dashboard's links, e.g. the server's address with `PUBLISH_ADDR` |
+| `DASHBOARD_HOST` | `TS_HOSTNAME` with Tailscale, otherwise `localhost` | Host name or IP in the dashboard's links and the startup summary, e.g. the server's address with `PUBLISH_ADDR` |
 | `BIND_ADDR` | `127.0.0.1` | Listen address of all services. `docker compose` sets `0.0.0.0` and publishes the ports on the host. Leave it on a pod: ComfyUI has no authentication |
 
 ## Security
