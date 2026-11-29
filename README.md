@@ -92,6 +92,7 @@ Without MagicDNS, enter the pod's 100.x IP instead of `sandburg` (`tailscale sta
 
 **Other interfaces in the tailnet:**
 
+- Dashboard with a card per service and links to the web interfaces below: `http://sandburg` (port 80, `ENABLE_DASHBOARD=0` turns it off)
 - Desktop with Blender, FreeCAD and browser: `http://sandburg:6080/vnc.html` (password in `/workspace/.vnc-password`)
 - ComfyUI: `http://sandburg:8188`
 - OpenCode (with `ENABLE_OPENCODE=1`): `http://sandburg:4096`, see below
@@ -192,7 +193,7 @@ Also:
 | `TS_HOSTNAME` | `sandburg` | Name in the tailnet |
 | `SANDBURG_TOKEN` | generated | Token for the MCP proxy, the file server and OpenCode. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -` |
 | `VNC_PASSWORD` | generated | Password for the desktop |
-| `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_COMFYUI` | `1` | Disable individual services (`0`) |
+| `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_COMFYUI`, `_DASHBOARD` | `1` | Disable individual services (`0`) |
 | `ENABLE_VOICE`, `ENABLE_OPENCODE` | `0` | Enable optional services (`1`) |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |
 | `OPENCODE_CONFIG_FILE` | – | Only for `docker compose`: own OpenCode settings, e.g. `./opencode.jsonc` (see `opencode.jsonc.example`) |
@@ -242,7 +243,7 @@ Locally: `sandburg status` checks whether the pod is reachable and the token is 
 
 1. Install it in the `Dockerfile`.
 2. Add it under `mcpServers` in `rootfs/opt/sandburg/mcp-proxy.template.json`. The key becomes the path `/<name>/mcp`.
-3. Add an `ENABLE_…` switch in `rootfs/opt/sandburg/bin/entrypoint.sh`.
+3. Add an `ENABLE_…` switch in `rootfs/opt/sandburg/bin/entrypoint.sh`, and a card with that `flag` in `rootfs/opt/sandburg/mafl/config.template.json` (dashboard).
 4. Add it to the plugin (`plugin/.claude-plugin/plugin.json`).
 5. Add it to `SERVICES` in `assets/architecture.py` and run the script to update the diagram.
 
