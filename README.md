@@ -63,7 +63,7 @@ Tailscale runs in userspace mode and needs neither `/dev/net/tun` nor extra priv
 |---|---|
 | Container Image | `ghcr.io/<user>/sandburg:latest` |
 | Container Disk | 50 GB |
-| Volume Disk | 50 GB or more (PyTorch for ComfyUI, FLUX.2 klein with about 12.5 GB, speech models), mount path `/workspace` |
+| Volume Disk | 100 GB (PyTorch about 8 GB, FLUX.2 klein about 12.5 GB, speech models about 15 GB, plus your projects), mount path `/workspace` |
 | Expose HTTP/TCP Ports | **none**, everything goes through Tailscale |
 | Environment Variables | `TS_AUTHKEY={{ RUNPOD_SECRET_ts_authkey }}`, `SANDBURG_TOKEN={{ RUNPOD_SECRET_sandburg_token }}` (create both under RunPod → **Secrets**); optional `TS_HOSTNAME`, `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with an API key such as `OPENROUTER_API_KEY` |
 
