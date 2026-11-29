@@ -1,8 +1,9 @@
 # Running Sandburg yourself
 
-The Sandburg also runs without RunPod and Tailscale, with Docker and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), either on your own machine or on a server, reached through an SSH tunnel or directly inside a private network (intranet or VPN). All of them use `docker-compose.yml` from this repository.
+The Sandburg also runs without RunPod, with Docker and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), either on your own machine or on a server. A server is best reached through Tailscale, exactly like a pod; without Tailscale, through an SSH tunnel or directly inside a private network (intranet or VPN). All of them use `docker-compose.yml` from this repository.
 
 - [On your own machine](#on-your-own-machine)
+- [On a server with Tailscale (recommended)](#on-a-server-with-tailscale-recommended)
 - [On a server through an SSH tunnel](#on-a-server-through-an-ssh-tunnel)
 - [On a server in a private network](#on-a-server-in-a-private-network)
 - [Switching the plugin](#switching-the-plugin)
@@ -31,6 +32,21 @@ For your own OpenCode settings, such as an extra LLM provider, copy `opencode.js
 By default the ports are only published on `127.0.0.1` (see [On a server in a private network](#on-a-server-in-a-private-network) to change that), and the volume is the `workspace/` folder next to `docker-compose.yml`.
 
 The GPUs are passed in through [CDI](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html) (`nvidia.com/gpu=all`). This needs Docker 25 or newer and the CDI spec of the NVIDIA Container Toolkit, which recent versions generate on their own: `nvidia-ctk cdi list` should list `nvidia.com/gpu=all`, otherwise create it with `sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml`. With the older `driver: nvidia` reservation, a host with cgroup v2 and the systemd cgroup driver takes the GPU away from the container on every `systemctl daemon-reload` (e.g. after package updates), and Blender, ComfyUI and `nvidia-smi` then fail with `Failed to initialize NVML: Unknown Error`. CDI avoids that. If the driver is updated, the spec has to be regenerated.
+
+## On a server with Tailscale (recommended)
+
+On a GPU server, the container can join your tailnet just like a pod. Start it as [on your own machine](#on-your-own-machine), with the repository and `.env` on the server, but set a Tailscale auth key in `.env`:
+
+```bash
+TS_AUTHKEY=tskey-auth-...   # Reusable + Ephemeral, see .env.example
+TS_HOSTNAME=sandburg-server # a different name if you also run a pod
+```
+
+Tailscale only makes outgoing connections, so the server needs no open port and no firewall rule. Everything is then reachable as on a pod: the dashboard at `http://sandburg-server`, the other interfaces at `http://sandburg-server:<port>`, including ComfyUI. Your tailnet is the security boundary, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls). The web interfaces need no further login layer on top of that.
+
+Leave `PUBLISH_ADDR` empty, so the ports docker compose publishes stay on the server's `127.0.0.1`. The container log then warns that `BIND_ADDR=0.0.0.0` makes the services reachable outside the tailnet: inside the container that is needed for the published ports, and with `PUBLISH_ADDR` empty they are only reachable from the server itself.
+
+In the plugin, the address is the Tailscale name (`TS_HOSTNAME`) and the token is the server's.
 
 ## On a server through an SSH tunnel
 
@@ -90,8 +106,9 @@ Under `/plugin` → **Installed** → *sandburg* → **Configure options** (or `
 |---|---|---|
 | Pod | its Tailscale name (`TS_HOSTNAME`, default `sandburg`) | the pod's token (`SANDBURG_TOKEN` on RunPod, or `/workspace/.sandburg-token` on the pod) |
 | Local container | `127.0.0.1` | `SANDBURG_TOKEN` from your `.env` (or `workspace/.sandburg-token` if you left it empty) |
+| Server with Tailscale | its Tailscale name (`TS_HOSTNAME`) | `SANDBURG_TOKEN` from the server's `.env` (or `workspace/.sandburg-token` on the server) |
 | Server through an SSH tunnel | `127.0.0.1` | `SANDBURG_TOKEN` from the server's `.env` (or `workspace/.sandburg-token` on the server) |
-| Server in a private network | the server's intranet IP (`PUBLISH_ADDR`) | same as through an SSH tunnel |
+| Server in a private network | the server's intranet IP (`PUBLISH_ADDR`) | same as with Tailscale |
 
 In the VS Code extension, `/plugin` is not available. There, set the values in a terminal instead, e.g. for the local container (run in the repository, takes the token from `.env`):
 
