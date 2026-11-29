@@ -8,7 +8,7 @@ LOG_TAG=voice-setup
 source /opt/sandburg/bin/common.sh
 enabled ENABLE_VOICE || { log "Voice disabled (ENABLE_VOICE=0)"; exit 0; }
 
-venv="${VOICE_VENV:-${WORKSPACE}/.sandburg/voice-venv}"
+venv="${WORKSPACE}/.sandburg/voice-venv"
 spacy_model="https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
 stamp="kokoro==${KOKORO_VERSION} $(torch_stamp) ${spacy_model##*/}"
 lock_torch_venvs

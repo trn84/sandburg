@@ -9,20 +9,10 @@ source /opt/sandburg/bin/common.sh
 enabled ENABLE_OPENCODE || idle "OpenCode disabled (ENABLE_OPENCODE=0)"
 
 # --- Password (HTTP basic auth, user "opencode") -----------------------------
-pw_file="${WORKSPACE}/.opencode-password"
-if [ -z "${OPENCODE_PASSWORD:-}" ]; then
-    if [ -s "${pw_file}" ]; then
-        OPENCODE_PASSWORD="$(< "${pw_file}")"
-    else
-        OPENCODE_PASSWORD="$(openssl rand -hex 16)"
-        (umask 077 && printf '%s' "${OPENCODE_PASSWORD}" > "${pw_file}")
-        log "Generated OpenCode password: ${pw_file}"
-    fi
-fi
-# Without it OpenCode would generate a new password on every start. OpenCode
-# reads it from OPENCODE_PASSWORD and keeps it out of the agent's shell.
-[ -n "${OPENCODE_PASSWORD}" ] || { log "ERROR: empty OpenCode password"; exit 1; }
-export OPENCODE_PASSWORD
+# The Sandburg token, set by the entrypoint. The agent can read the token from
+# its environment anyway (the MCP servers need it), so a second secret would
+# not protect anything. OpenCode reads the password from OPENCODE_PASSWORD.
+export OPENCODE_PASSWORD="${SANDBURG_TOKEN}"
 
 # --- Sessions, API keys and settings on the volume ---------------------------
 # Linked instead of changing XDG_* so the programs the agent starts from its
@@ -90,7 +80,6 @@ if ! git rev-parse --verify -q HEAD > /dev/null 2>&1; then
 fi
 
 # "serve" runs OpenCode's server, including its web UI, in the foreground
-# instead of as a background service. Password-protected, but it gives a shell
-# on the pod, so it follows UI_BIND_ADDR (local only by default; Tailscale
-# forwards to 127.0.0.1 anyway).
-exec /usr/local/bin/opencode serve --hostname "${UI_BIND_ADDR:-127.0.0.1}" --port 4096
+# instead of as a background service. Password-protected; BIND_ADDR is
+# 127.0.0.1 except under docker compose, Tailscale forwards to 127.0.0.1 anyway.
+exec /usr/local/bin/opencode serve --hostname "${BIND_ADDR}" --port 4096

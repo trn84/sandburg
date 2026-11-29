@@ -10,5 +10,4 @@ export QT_QPA_PLATFORM=xcb
 mkdir -p "${WORKSPACE}/projects/freecad"
 cd "${WORKSPACE}/projects/freecad"
 # The FreeCADMCP addon starts its XML-RPC server (localhost:9875) automatically.
-# shellcheck disable=SC2086
-exec /opt/freecad/AppRun ${FREECAD_ARGS:-}
+exec /opt/freecad/AppRun

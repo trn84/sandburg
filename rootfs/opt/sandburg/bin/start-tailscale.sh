@@ -8,21 +8,13 @@ source /opt/sandburg/bin/common.sh
 sock=/var/run/tailscale/tailscaled.sock
 mkdir -p /var/run/tailscale
 
-# By default the state lives in memory only: the node is then always ephemeral,
-# and tailscaled logs out when the container stops, so the pod disappears from
-# the tailnet at once instead of 30–60 minutes later. TS_STATE_DIR keeps the
-# node (and its IP) across restarts instead; it then never re-authenticates
-# with TS_AUTHKEY and stays in the tailnet after the pod is gone.
-if [ -n "${TS_STATE_DIR:-}" ]; then
-    mkdir -p "${TS_STATE_DIR}"
-    state=(--statedir="${TS_STATE_DIR}")
-else
-    state=(--state=mem:)
-fi
+# The state lives in memory only: the node is always ephemeral, and tailscaled
+# logs out when the container stops, so the pod disappears from the tailnet at
+# once instead of 30–60 minutes later. The name (TS_HOSTNAME) stays the same.
 
 # Userspace networking: needs no /dev/net/tun (RunPod and similar clouds usually
 # don't have it). Incoming tailnet connections are forwarded to 127.0.0.1:<port>.
-tailscaled --tun=userspace-networking "${state[@]}" --socket="${sock}" &
+tailscaled --tun=userspace-networking --state=mem: --socket="${sock}" &
 ts_pid=$!
 
 # On stop: log out first (removes the ephemeral node at once), then stop
@@ -35,12 +27,10 @@ note() {
 }
 leave() {
     note "Stop received, leaving the tailnet"
-    if [ -z "${TS_STATE_DIR:-}" ]; then
-        if timeout 5 tailscale --socket="${sock}" logout; then
-            note "Logged out of the tailnet"
-        else
-            note "WARNING: logout failed – the node disappears only after 30–60 minutes"
-        fi
+    if timeout 5 tailscale --socket="${sock}" logout; then
+        note "Logged out of the tailnet"
+    else
+        note "WARNING: logout failed – the node disappears only after 30–60 minutes"
     fi
     kill -TERM "${ts_pid}" 2> /dev/null || true
     wait "${ts_pid}" || true
@@ -54,12 +44,10 @@ for _ in $(seq 1 30); do
     sleep 1
 done
 
-# shellcheck disable=SC2086
 tailscale --socket="${sock}" up \
     --auth-key="${TS_AUTHKEY}" \
     --hostname="${TS_HOSTNAME:-sandburg}" \
-    --accept-dns=false \
-    ${TS_EXTRA_ARGS:-}
+    --accept-dns=false
 
 log "In the tailnet as ${TS_HOSTNAME:-sandburg} ($(tailscale --socket="${sock}" ip -4 2> /dev/null | head -n1))"
 wait "${ts_pid}"

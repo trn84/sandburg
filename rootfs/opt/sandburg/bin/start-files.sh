@@ -4,7 +4,6 @@ set -euo pipefail
 LOG_TAG=files
 # shellcheck source=common.sh
 source /opt/sandburg/bin/common.sh
-enabled ENABLE_FILES || idle "File server disabled (ENABLE_FILES=0)"
 
 root="${WORKSPACE}/projects"
 mkdir -p "${root}"

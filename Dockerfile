@@ -54,6 +54,8 @@ ARG OPENMODELICA_CHANNEL=release
 ARG SPICEBRIDGE_VERSION=1.3.0
 ARG OPENCODE_VERSION=2.3.2
 
+# Defaults of the documented settings (README, .env.example), plus image constants
+# such as TORCH_VERSION/TORCH_INDEX and KOKORO_VERSION that belong to this build.
 ENV DEBIAN_FRONTEND=noninteractive \
     TZ=Etc/UTC \
     LANG=C.UTF-8 \
@@ -70,14 +72,11 @@ ENV DEBIAN_FRONTEND=noninteractive \
     DISPLAY=:99 \
     XDG_RUNTIME_DIR=/tmp/runtime-root \
     BIND_ADDR=127.0.0.1 \
-    UI_BIND_ADDR=127.0.0.1 \
     TS_HOSTNAME=sandburg \
     ENABLE_BLENDER=1 \
     ENABLE_FREECAD=1 \
     ENABLE_KICAD=1 \
     ENABLE_COMFYUI=1 \
-    ENABLE_VNC=1 \
-    ENABLE_FILES=1 \
     ENABLE_BUILD123D=1 \
     ENABLE_INKSCAPE=1 \
     ENABLE_BROWSER=1 \
@@ -88,10 +87,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     KOKORO_VERSION=0.9.4 \
     TORCH_VERSION=2.11.0 \
     TORCH_INDEX=https://download.pytorch.org/whl/cu128 \
-    VOICE_IDLE_MINUTES=10 \
     HF_HOME=/workspace/.cache/huggingface \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
-    BLENDER_MCP_SAFE_MODE=0 \
     BLENDERMCP_NO_UPDATE_CHECK=1 \
     DISABLE_TELEMETRY=true \
     DO_NOT_TRACK=1 \

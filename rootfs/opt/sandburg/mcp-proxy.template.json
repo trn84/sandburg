@@ -22,7 +22,7 @@
         "PATH": "/usr/local/bin:/usr/bin:/bin",
         "BLENDER_HOST": "localhost",
         "BLENDER_PORT": "9876",
-        "BLENDER_MCP_SAFE_MODE": "${BLENDER_MCP_SAFE_MODE}",
+        "BLENDER_MCP_SAFE_MODE": "0",
         "DISABLE_TELEMETRY": "true"
       }
     },

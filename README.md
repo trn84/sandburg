@@ -65,9 +65,9 @@ Tailscale runs in userspace mode and needs neither `/dev/net/tun` nor extra priv
 | Container Disk | 50 GB |
 | Volume Disk | 50 GB or more (PyTorch for ComfyUI, FLUX.2 klein with about 12.5 GB, speech models), mount path `/workspace` |
 | Expose HTTP/TCP Ports | **none**, everything goes through Tailscale |
-| Environment Variables | `TS_AUTHKEY` (ideally as a RunPod secret); optional `SANDBURG_TOKEN`, `TS_HOSTNAME`, `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with `OPENCODE_PASSWORD` and an API key such as `OPENROUTER_API_KEY` |
+| Environment Variables | `TS_AUTHKEY` (ideally as a RunPod secret); optional `SANDBURG_TOKEN`, `TS_HOSTNAME`, `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with an API key such as `OPENROUTER_API_KEY` |
 
-After the first start the token is stored in `/workspace/.sandburg-token`, unless you set `SANDBURG_TOKEN` yourself. With a volume, the token, browser profile, projects and models persist across restarts. The Tailscale node does not, unless you set `TS_STATE_DIR`: each start joins as a new ephemeral node under the same name.
+After the first start the token is stored in `/workspace/.sandburg-token`, unless you set `SANDBURG_TOKEN` yourself. With a volume, the token, browser profile, projects and models persist across restarts. The Tailscale node does not: each start joins as a new ephemeral node under the same name, and the pod leaves the tailnet as soon as it stops.
 
 ## 4. Connect Claude Code
 
@@ -96,8 +96,8 @@ Without MagicDNS, enter the pod's 100.x IP instead of `sandburg` (`tailscale sta
 
 As an alternative to Claude Code, the Sandburg can run [OpenCode](https://opencode.ai) itself: a coding agent with a web interface that works with any LLM (OpenRouter, OpenAI, Anthropic, Gemini, an OpenAI-compatible endpoint …). Nothing needs to be installed on your machine; a browser in the tailnet is enough.
 
-1. Set `ENABLE_OPENCODE=1` on the pod, and optionally `OPENCODE_PASSWORD`. Otherwise a password is generated and stored in `/workspace/.opencode-password`.
-2. Open `http://sandburg:4096` and log in as user `opencode` with that password. OpenCode works in `/workspace/projects`.
+1. Set `ENABLE_OPENCODE=1` on the pod.
+2. Open `http://sandburg:4096` and log in as user `opencode` with the Sandburg token as the password. OpenCode works in `/workspace/projects`.
 3. Choose a provider and model in OpenCode and enter the API key. The key is stored on the volume. Alternatively, set the provider's usual variable on the pod, e.g. `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`.
 
 All enabled services are preconfigured as MCP servers, and OpenCode receives the same instructions as the plugin's skill (folders, which service for what), adapted for working on the pod. The agent also has a shell on the pod and works directly in `/workspace/projects`. You fetch results through the [file server](#5-exchange-files), and sessions persist on the volume under `/workspace/.sandburg/opencode`.
@@ -170,9 +170,9 @@ Also:
 
 ## Optional services
 
-<a id="comfyui-on-the-volume"></a>**ComfyUI on the volume:** On first start, ComfyUI's Python environment with PyTorch and the CUDA libraries (about 8 GB) is set up on the volume under `/workspace/.sandburg/comfyui-venv`. This takes a few minutes (log: `/var/log/sandburg/comfyui.log`). Until then, the ComfyUI tools report that ComfyUI is not reachable. Later starts only install what a newer ComfyUI needs. Voice uses the same PyTorch version, and uv shares the identical files of both environments through a cache in `/workspace/.cache/uv-torch`, so PyTorch is stored only once. If `TORCH_VERSION` changes, both environments are rebuilt on the next start, and packages installed by hand into them are lost.
+<a id="comfyui-on-the-volume"></a>**ComfyUI on the volume:** On first start, ComfyUI's Python environment with PyTorch and the CUDA libraries (about 8 GB) is set up on the volume under `/workspace/.sandburg/comfyui-venv`. This takes a few minutes (log: `/var/log/sandburg/comfyui.log`). Until then, the ComfyUI tools report that ComfyUI is not reachable. Later starts only install what a newer ComfyUI needs. Voice uses the same PyTorch version, and uv shares the identical files of both environments through a cache in `/workspace/.cache/uv-torch`, so PyTorch is stored only once. If a new image brings a different PyTorch version, both environments are rebuilt on the next start, and packages installed by hand into them are lost.
 
-**Voice (`ENABLE_VOICE=1`):** On first start, a separate Python environment for the speech models is set up on the volume. This takes a few minutes (log: `/var/log/sandburg/voice-setup.log`). The first speech call downloads the models. After that they stay in GPU memory and are unloaded again after 10 minutes without a call (`VOICE_IDLE_MINUTES`), so ComfyUI and Blender get the memory back.
+**Voice (`ENABLE_VOICE=1`):** On first start, a separate Python environment for the speech models is set up on the volume. This takes a few minutes (log: `/var/log/sandburg/voice-setup.log`). The first speech call downloads the models. After that they stay in GPU memory and are unloaded again after 10 minutes without a call, so ComfyUI and Blender get the memory back.
 
 - `speak`: text of any length to WAV or MP3, with one of Kokoro's voices (`list_voices`). With `timestamps`, it also returns when each word is spoken (English only), e.g. for subtitles in sync with the speech.
 - `transcribe`: audio or video to text in any language Whisper knows, optionally as SRT subtitles.
@@ -185,37 +185,26 @@ Also:
 |---|---|---|
 | `TS_AUTHKEY` | – | Tailscale auth key; empty = Tailscale off |
 | `TS_HOSTNAME` | `sandburg` | Name in the tailnet |
-| `TS_EXTRA_ARGS` | – | Extra arguments for `tailscale up`, e.g. `--ssh` |
-| `TS_STATE_DIR` | – (in memory) | Keep the Tailscale node across restarts, e.g. `/workspace/.tailscale`. Without it the pod logs out when it stops and leaves the tailnet immediately |
-| `SANDBURG_TOKEN` | generated | Token for the MCP proxy and file server. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -` |
+| `SANDBURG_TOKEN` | generated | Token for the MCP proxy, the file server and OpenCode. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -` |
 | `VNC_PASSWORD` | generated | Password for the desktop |
-| `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_COMFYUI`, `_VNC`, `_FILES` | `1` | Disable individual services (`0`) |
+| `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_COMFYUI` | `1` | Disable individual services (`0`) |
 | `ENABLE_VOICE`, `ENABLE_OPENCODE` | `0` | Enable optional services (`1`) |
-| `OPENCODE_PASSWORD` | generated | Password for the OpenCode web UI (user `opencode`) |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |
 | `OPENCODE_CONFIG_FILE` | – | Only for `docker compose`: own OpenCode settings, e.g. `./opencode.jsonc` (see `opencode.jsonc.example`) |
-| `TORCH_VERSION`, `TORCH_INDEX` | `2.11.0`, CUDA 12.8 index | PyTorch for ComfyUI and Voice. Changing it rebuilds both environments on the volume |
-| `VOICE_IDLE_MINUTES` | `10` | Unload speech models after this many minutes without a call (`0` = never) |
-| `BROWSER_VIEWPORT` | `1440x900` | Browser window size |
-| `BROWSER_MCP_ARGS` | – | Extra arguments for Playwright MCP, e.g. `--blocked-origins` |
-| `BIND_ADDR` | `127.0.0.1` | Listen address for the MCP proxy and file server (both token-protected). `0.0.0.0` only without Tailscale |
-| `UI_BIND_ADDR` | `127.0.0.1` | Listen address for noVNC, ComfyUI and OpenCode. ComfyUI has no authentication, so only change this for local `docker compose` |
-| `COMFYUI_ARGS`, `BLENDER_ARGS`, `FREECAD_ARGS` | – | Extra startup arguments |
-| `BLENDER_MCP_SAFE_MODE` | `0` | `1` = check Blender scripts before execution |
-| `XVFB_RESOLUTION` | `1920x1080x24` | Resolution of the virtual desktop |
+| `BIND_ADDR` | `127.0.0.1` | Listen address of all services. `docker compose` sets `0.0.0.0` and publishes the ports on the host. Leave it on a pod: ComfyUI has no authentication |
 
 ## Security
 
 - **Python execution:** Several services run arbitrary Python code (`execute_blender_code`, `execute_code` in FreeCAD, build123d), and OpenModelica's `run_script` can call shell commands via `system()`. Anyone who can reach the proxy and has the token effectively has a shell on the pod.
 - **The tailnet is the security boundary.** In userspace mode, Tailscale forwards all locally listening ports into the tailnet, including the internal bridges of Blender (9876) and FreeCAD (9875), which have no authentication of their own. The same goes for SPICEBridge's schematic viewer (`open_viewer`, port 8080 by default), which is protected by its own token. Restrict access to the pod to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls).
-- **OpenCode:** Whoever logs in to OpenCode has a shell on the pod through the agent, and the agent's shell can read the token and API keys from its environment. Choose a strong `OPENCODE_PASSWORD` or keep the generated one.
+- **OpenCode:** Whoever logs in to OpenCode has a shell on the pod through the agent, and the agent's shell can read the token and API keys from its environment. That is why OpenCode's password is the token itself: a second password would not protect anything more.
 - **Browser and third-party websites:** Third-party pages may try to slip instructions to Claude (prompt injection), and the same session has tools that execute code. The pod is an isolated, disposable environment, but still: don't store important logins (Google, banking, company accounts) in the pod's browser.
-- **Don't expose ports in RunPod.** As an exception, without Tailscale: `BIND_ADDR=0.0.0.0`, expose only ports 9090 and 8090, and use a long `SANDBURG_TOKEN`. noVNC and ComfyUI stay bound to `127.0.0.1` (`UI_BIND_ADDR`) and are not reachable from outside in this mode, even if their ports are exposed.
+- **Don't expose ports in RunPod.** As an exception, without Tailscale: `BIND_ADDR=0.0.0.0`, expose only ports 9090 and 8090, and use a long `SANDBURG_TOKEN`. All other services then listen on all interfaces as well, so never expose 8188 (ComfyUI has no authentication), 6080 or 4096.
 - **Token on your machine:** The plugin also stores the token in `~/.config/sandburg/config` (readable only by you) so the `sandburg` command can use it.
 
 ## Troubleshooting
 
-Inside the container (RunPod web terminal, or `tailscale ssh` with `TS_EXTRA_ARGS=--ssh`):
+Inside the container (RunPod web terminal, or `docker compose exec sandburg bash`):
 
 ```bash
 sandburg-status                         # processes, ports, proxy status, Tailscale, GPU

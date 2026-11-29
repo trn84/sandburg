@@ -6,7 +6,7 @@ Tools:
   transcribe     Convert audio/video to text and optionally subtitles (SRT) (Whisper)
   unload_models  Remove the models from GPU memory immediately
 
-The models are only loaded on the first call and unloaded again after VOICE_IDLE_MINUTES
+The models are only loaded on the first call and unloaded again after 10 minutes
 without a call, so ComfyUI and Blender can use the GPU memory.
 Relative paths are resolved against SANDBURG_PROJECTS (default: /workspace/projects).
 """
@@ -31,8 +31,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 PROJECTS = Path(os.environ.get("SANDBURG_PROJECTS", "/workspace/projects"))
 AUDIO_DIR = PROJECTS / "audio"
-IDLE_SECONDS = float(os.environ.get("VOICE_IDLE_MINUTES", "10")) * 60
-WHISPER_MODEL = os.environ.get("VOICE_WHISPER_MODEL", "openai/whisper-large-v3-turbo")
+IDLE_SECONDS = 10 * 60
+WHISPER_MODEL = "openai/whisper-large-v3-turbo"
 KOKORO_REPO = "hexgrad/Kokoro-82M"
 SAMPLE_RATE = 24000
 PAUSE_SECONDS = 0.4  # between paragraphs
@@ -130,7 +130,7 @@ class _Models:
     def _idle_watch(self) -> None:
         while True:
             time.sleep(30)
-            if IDLE_SECONDS > 0 and time.monotonic() - self.last_used > IDLE_SECONDS:
+            if time.monotonic() - self.last_used > IDLE_SECONDS:
                 self.unload()
 
 

@@ -10,6 +10,5 @@ mkdir -p "${WORKSPACE}/projects/blender"
 cd "${WORKSPACE}/projects/blender"
 # The addon starts its socket server (localhost:9876) automatically once the
 # GUI is ready. gpu_setup.py switches Cycles to OptiX/CUDA if available.
-# shellcheck disable=SC2086
 exec /opt/blender/blender --addons blender_mcp \
-    --python /opt/sandburg/blender/gpu_setup.py ${BLENDER_ARGS:-}
+    --python /opt/sandburg/blender/gpu_setup.py

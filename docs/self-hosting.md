@@ -65,13 +65,12 @@ ssh sandburg-server 'cd sandburg && grep "^SANDBURG_TOKEN=" .env || cat workspac
 If your machine can reach the server directly, e.g. because the server is in an institute's intranet and you dial into it via VPN, you can skip the tunnel and publish the ports on the server's intranet address. In the `.env` on the server:
 
 ```bash
-PUBLISH_ADDR=10.8.0.5           # the server's intranet IP; 0.0.0.0 = all interfaces
-# COMFYUI_PUBLISH_ADDR=10.8.0.5  # optional, see below
+PUBLISH_ADDR=10.8.0.5   # the server's intranet IP; 0.0.0.0 = all interfaces
 ```
 
-Then `docker compose up -d`, and everything is reachable at `http://10.8.0.5:9090/...`, `:8090`, `:6080/vnc.html` and `:4096`. `PUBLISH_ADDR` covers MCP, files, noVNC and OpenCode, which are protected by `SANDBURG_TOKEN`, the VNC password and the OpenCode password. Everyone in that network can reach these ports, in an institute's intranet possibly thousands of people, so use a long `SANDBURG_TOKEN`. The connection is plain HTTP: the VPN encrypts the way from your machine into the intranet, but not inside it. The VNC password is limited to 8 characters by VNC itself.
+Then `docker compose up -d`, and everything is reachable at `http://10.8.0.5:9090/...`, `:8090`, `:6080/vnc.html` and `:4096`. `PUBLISH_ADDR` covers MCP, files, noVNC and OpenCode, which are protected by `SANDBURG_TOKEN` (OpenCode too) and the VNC password. Everyone in that network can reach these ports, in an institute's intranet possibly thousands of people, so use a long `SANDBURG_TOKEN`. The connection is plain HTTP: the VPN encrypts the way from your machine into the intranet, but not inside it. The VNC password is limited to 8 characters by VNC itself.
 
-ComfyUI (8188) stays on `127.0.0.1` unless you also set `COMFYUI_PUBLISH_ADDR`. It has no authentication: anyone who reaches the port can run workflows and install custom nodes, i.e. run code in the container. Claude Code doesn't need the port (it talks to ComfyUI through MCP), only the web UI in your browser does. Set it only in a small network where you trust everyone, otherwise forward just that port with `ssh -N -L 8188:127.0.0.1:8188 user@server`.
+ComfyUI (8188) always stays on `127.0.0.1`. It has no authentication: anyone who reaches the port could run workflows and install custom nodes, i.e. run code in the container. Claude Code doesn't need the port (it talks to ComfyUI through MCP), only the web UI in your browser does. Forward just that port with `ssh -N -L 8188:127.0.0.1:8188 user@server`.
 
 If the server has a firewall (e.g. `ufw`), note that Docker publishes ports past it through its own iptables rules. Binding to the intranet IP instead of `0.0.0.0` is what keeps the ports off a public interface.
 

@@ -3,7 +3,6 @@ set -euo pipefail
 LOG_TAG=vnc
 # shellcheck source=common.sh
 source /opt/sandburg/bin/common.sh
-enabled ENABLE_VNC || idle "VNC disabled (ENABLE_VNC=0)"
 wait_for_x
 
 pw_file="${WORKSPACE}/.vnc-password"
