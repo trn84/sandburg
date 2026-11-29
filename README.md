@@ -63,7 +63,7 @@ Tailscale runs in userspace mode and needs neither `/dev/net/tun` nor extra priv
 |---|---|
 | Container Image | `ghcr.io/<user>/sandburg:latest` |
 | Container Disk | 50 GB |
-| Volume Disk | 100 GB (PyTorch about 8 GB, FLUX.2 klein about 12.5 GB, speech models about 15 GB, plus your projects), mount path `/workspace` |
+| Volume Disk | 100 GB (PyTorch about 8 GB, FLUX.2 klein about 12.5 GB, speech models about 11 GB, plus your projects), mount path `/workspace` |
 | Expose HTTP/TCP Ports | **none**, everything goes through Tailscale |
 | Environment Variables | `TS_AUTHKEY={{ RUNPOD_SECRET_ts_authkey }}`, `SANDBURG_TOKEN={{ RUNPOD_SECRET_sandburg_token }}` (create both under RunPod → **Secrets**); optional `TS_HOSTNAME`, `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with an API key such as `OPENROUTER_API_KEY` |
 
@@ -174,9 +174,9 @@ Also:
 
 <a id="comfyui-on-the-volume"></a>**ComfyUI on the volume:** On first start, ComfyUI's Python environment with PyTorch and the CUDA libraries (about 8 GB) is set up on the volume under `/workspace/.sandburg/comfyui-venv`. This takes a few minutes (log: `/var/log/sandburg/comfyui.log`). Until then, the ComfyUI tools report that ComfyUI is not reachable. Later starts only install what a newer ComfyUI needs. Voice uses the same PyTorch version, and uv shares the identical files of both environments through a cache in `/workspace/.cache/uv-torch`, so PyTorch is stored only once. If a new image brings a different PyTorch version, both environments are rebuilt on the next start, and packages installed by hand into them are lost.
 
-**Voice (`ENABLE_VOICE=1`):** On first start, a separate Python environment for the speech models is set up on the volume. This takes a few minutes (log: `/var/log/sandburg/voice-setup.log`). The first speech call downloads the models: three Qwen3-TTS models of about 4.5 GB each (preset voices, described voices, cloning), each only when first needed, and Whisper. After that they stay in GPU memory and are unloaded again after 10 minutes without a call, so ComfyUI and Blender get the memory back.
+**Voice (`ENABLE_VOICE=1`):** On first start, a separate Python environment for the speech models is set up on the volume. This takes a few minutes (log: `/var/log/sandburg/voice-setup.log`). The first speech call downloads the models: two Qwen3-TTS models of about 4.5 GB each (one designs voices from a description, the other clones them) and, for transcription and timestamps, Whisper. After that they stay in GPU memory and are unloaded again after 10 minutes without a call, so ComfyUI and Blender get the memory back.
 
-- `speak`: text of any length to WAV or MP3 in English, German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese or Korean. The voice is one of 9 preset voices, whose style can be steered with an instruction ("very happy", "whispering"), a voice described in words, or a voice cloned from a few seconds of audio. Described and cloned voices can be saved under a name and reused. With `timestamps`, it also returns when each word is spoken, e.g. for subtitles in sync with the speech. Clone a voice only with the consent of the person it belongs to.
+- `speak`: text of any length to WAV or MP3 in English, German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese or Korean. The voice is one of four preset voices, a voice described in words ("deep, calm male voice, slightly husky"), or a voice cloned from a few seconds of audio. Described and cloned voices can be saved under a name and reused. A preset voice is designed once per language on first use, with a sample sentence in that language, and cloned from then on, so it always sounds the same. With `timestamps`, it also returns when each word is spoken, e.g. for subtitles in sync with the speech. Clone a voice only with the consent of the person it belongs to.
 - `list_voices`: the preset and saved voices.
 - `transcribe`: audio or video to text in any language Whisper knows, optionally as SRT subtitles.
 

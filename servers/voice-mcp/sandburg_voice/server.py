@@ -35,10 +35,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 PROJECTS = Path(os.environ.get("SANDBURG_PROJECTS", "/workspace/projects"))
 AUDIO_DIR = PROJECTS / "audio"
 VOICES_DIR = AUDIO_DIR / "voices"  # saved voices: <name>.wav + <name>.txt (its transcript)
+PRESETS_DIR = VOICES_DIR / ".presets"  # reference clips of the preset voices, per language
 IDLE_SECONDS = 10 * 60
 WHISPER_MODEL = "openai/whisper-large-v3-turbo"
 TTS_MODELS = {
-    "custom": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",  # preset voices, instructions
     "design": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",  # voice from a description
     "clone": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",  # voice cloning
 }
@@ -46,19 +46,28 @@ LANGUAGES = {
     "en": "English", "de": "German", "fr": "French", "es": "Spanish", "it": "Italian",
     "pt": "Portuguese", "ru": "Russian", "zh": "Chinese", "ja": "Japanese", "ko": "Korean",
 }
-# The CustomVoice model's speakers. Each speaks every language, best their own.
-SPEAKERS = {
-    "aiden": ("Sunny American male voice with a clear midrange", "en"),
-    "ryan": ("Dynamic male voice with strong rhythmic drive", "en"),
-    "vivian": ("Bright, slightly edgy young female voice", "zh"),
-    "serena": ("Warm, gentle young female voice", "zh"),
-    "uncle_fu": ("Seasoned male voice with a low, mellow timbre", "zh"),
-    "dylan": ("Youthful Beijing male voice with a clear, natural timbre", "zh"),
-    "eric": ("Lively Chengdu male voice with a slightly husky brightness", "zh"),
-    "ono_anna": ("Playful Japanese female voice with a light, nimble timbre", "ja"),
-    "sohee": ("Warm Korean female voice with rich emotion", "ko"),
+# Preset voices are descriptions. On first use in a language, the VoiceDesign model
+# speaks REFERENCE_SENTENCES in that voice; that clip is kept in PRESETS_DIR and
+# every text is cloned from it, so a preset sounds the same in every call.
+PRESETS = {
+    "warm_female": "Warm, clear female voice in her thirties, calm and friendly, natural pace.",
+    "bright_female": "Bright, lively young female voice, cheerful and energetic, clear articulation.",
+    "clear_male": "Clear, friendly male voice in his thirties, relaxed, natural pace.",
+    "narrator": "Deep, calm male narrator voice, warm and measured, like an audiobook.",
 }
-DEFAULT_SPEAKERS = {"zh": "vivian", "ja": "ono_anna", "ko": "sohee"}  # otherwise aiden
+DEFAULT_PRESET = "warm_female"
+REFERENCE_SENTENCES = {
+    "en": "The morning was quiet and clear. We packed our bags, checked the map once more, and set off toward the hills before the sun was high.",
+    "de": "Der Morgen war ruhig und klar. Wir packten unsere Taschen, warfen noch einen Blick auf die Karte und brachen zu den Hügeln auf, bevor die Sonne hoch stand.",
+    "fr": "La matinée était calme et claire. Nous avons préparé nos sacs, regardé la carte une dernière fois, puis nous sommes partis vers les collines avant que le soleil ne soit haut.",
+    "es": "La mañana estaba tranquila y despejada. Preparamos las mochilas, miramos el mapa una vez más y salimos hacia las colinas antes de que el sol estuviera alto.",
+    "it": "La mattina era tranquilla e limpida. Abbiamo preparato gli zaini, controllato la mappa ancora una volta e siamo partiti verso le colline prima che il sole fosse alto.",
+    "pt": "A manhã estava calma e clara. Arrumamos as mochilas, olhamos o mapa mais uma vez e partimos em direção às colinas antes que o sol estivesse alto.",
+    "ru": "Утро было тихим и ясным. Мы собрали рюкзаки, ещё раз посмотрели на карту и отправились к холмам, пока солнце не поднялось высоко.",
+    "zh": "早晨安静而晴朗。我们收拾好背包，又看了一眼地图，趁太阳还没升高就朝山丘出发了。",
+    "ja": "朝は静かで晴れていた。私たちは荷物をまとめ、もう一度地図を確かめてから、日が高くなる前に丘へ向かって出発した。",
+    "ko": "아침은 조용하고 맑았다. 우리는 가방을 챙기고 지도를 한 번 더 확인한 뒤, 해가 높이 뜨기 전에 언덕을 향해 출발했다.",
+}
 VOICE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 MAX_CHUNK_CHARS = 400  # one generation covers at most about 2.5 minutes of speech
 BATCH_SIZE = 4  # chunks generated together
@@ -97,7 +106,7 @@ class _Models:
         self.last_used = time.monotonic()
 
     def get_tts(self, kind: str) -> Any:
-        """One of the three Qwen3-TTS models (custom, design, clone)."""
+        """One of the two Qwen3-TTS models (design, clone)."""
         with self.lock:
             if kind not in self.tts:
                 import torch
@@ -230,8 +239,23 @@ def _saved_voices() -> list[str]:
 def _check_new_voice_name(name: str) -> None:
     if not VOICE_NAME.match(name):
         raise ValueError("save_voice: lowercase letters, digits, _ and - only (at most 64 characters)")
-    if name in SPEAKERS:
+    if name in PRESETS:
         raise ValueError(f"save_voice: '{name}' is a preset voice; choose another name")
+
+
+def _preset_reference(name: str, code: str) -> tuple[str, str]:
+    """(clip, transcript) of a preset voice in one language; designed on first use."""
+    wav, txt = PRESETS_DIR / f"{name}-{code}.wav", PRESETS_DIR / f"{name}-{code}.txt"
+    if not (wav.is_file() and txt.is_file()):
+        import soundfile
+
+        sentence = REFERENCE_SENTENCES[code]
+        out, rate = MODELS.get_tts("design").generate_voice_design(
+            text=sentence, instruct=PRESETS[name], language=LANGUAGES[code])
+        PRESETS_DIR.mkdir(parents=True, exist_ok=True)
+        soundfile.write(str(wav), out[0], rate)
+        txt.write_text(sentence + "\n", encoding="utf-8")
+    return str(wav), txt.read_text(encoding="utf-8").strip()
 
 
 def _as_wav(src: Path, tmp: str, rate: int = 24000) -> str:
@@ -302,7 +326,6 @@ def speak(
     text: str,
     language: str | None = None,
     voice: str | None = None,
-    instruct: str | None = None,
     voice_description: str | None = None,
     reference_audio: str | None = None,
     reference_text: str | None = None,
@@ -317,7 +340,7 @@ def speak(
     Texts of any length are fine (whole chapters); paragraphs separated by a blank
     line get a short pause. Choose the voice in one of three ways:
     - voice: a preset voice (see list_voices) or a voice saved earlier with save_voice.
-      Default: a preset voice suited to the language.
+      Default: warm_female.
     - voice_description: describe the voice in words, e.g. "deep, calm male voice,
       slightly husky, speaks slowly". Best written in English or Chinese.
     - reference_audio: clone the voice in an audio or video file (a few seconds of clear
@@ -330,8 +353,6 @@ def speak(
         language: Language code: en, de, fr, es, it, pt, ru, zh, ja, ko. If omitted, the
                   model detects it; giving it improves the pronunciation.
         voice: Name of a preset or saved voice.
-        instruct: Only with preset voices: how to speak, e.g. "very happy",
-                  "whispering", "speak fast and excited".
         voice_description: Voice described in words (instead of voice).
         reference_audio: File with the voice to clone (instead of voice).
         reference_text: What is said in reference_audio; transcribed with Whisper if omitted.
@@ -339,15 +360,13 @@ def speak(
         filename: Destination file; a bare name ends up in /workspace/projects/audio/.
         format: "wav" or "mp3".
         speed: Playback rate applied afterwards, 0.5 (slow) to 2.0 (fast). For a natural
-               change in pace, prefer instruct (preset voices) or voice_description.
+               change in pace, describe it in voice_description instead.
         timestamps: Also return when each word is spoken (start/end in seconds) and write
                     them to <file>.words.json, e.g. for subtitles in sync with the speech.
                     The words come from Whisper listening to the result, in any language.
     """
     if sum(x is not None for x in (voice, voice_description, reference_audio)) > 1:
         raise ValueError("give only one of voice, voice_description and reference_audio")
-    if instruct and (voice_description or reference_audio or (voice and voice.lower() not in SPEAKERS)):
-        raise ValueError("instruct only works with preset voices; describe the style in voice_description instead")
     if save_voice:
         if not (voice_description or reference_audio):
             raise ValueError("save_voice needs voice_description or reference_audio")
@@ -387,22 +406,16 @@ def speak(
                     raise ValueError("no speech found in reference_audio")
             ref = (ref_wav, reference_text)
             used_voice = "clone"
-        elif voice and voice.lower() not in SPEAKERS:
+        elif voice and voice.lower() not in PRESETS:
             name = voice.lower()
             if name not in _saved_voices():
                 raise ValueError(f"unknown voice '{voice}'. list_voices returns the available voices.")
             ref = (str(VOICES_DIR / f"{name}.wav"), (VOICES_DIR / f"{name}.txt").read_text(encoding="utf-8").strip())
             used_voice = name
         else:
-            used_voice = voice.lower() if voice else DEFAULT_SPEAKERS.get(code or "", "aiden")
-            custom = MODELS.get_tts("custom")
-            for i in range(0, len(texts), BATCH_SIZE):
-                batch = texts[i:i + BATCH_SIZE]
-                out_wavs, rate = custom.generate_custom_voice(
-                    text=batch, speaker=[used_voice] * len(batch), language=[lang_name] * len(batch),
-                    instruct=[instruct or ""] * len(batch))
-                wavs += out_wavs
-                MODELS.touch()
+            used_voice = voice.lower() if voice else DEFAULT_PRESET
+            # Without a language, the reference is English; the text is still read as given.
+            ref = _preset_reference(used_voice, code or "en")
 
         if ref is not None:
             clone = MODELS.get_tts("clone")
@@ -472,12 +485,12 @@ def speak(
 def list_voices() -> dict:
     """List the preset voices, the voices saved with speak(save_voice=...) and the languages.
 
-    Every voice speaks every language; preset voices sound most natural in their own.
+    Every voice speaks every language.
     """
     return {
-        "preset": {name: {"description": desc, "native_language": lang} for name, (desc, lang) in SPEAKERS.items()},
+        "preset": PRESETS,
         "saved": _saved_voices(),
-        "defaults": {code: DEFAULT_SPEAKERS.get(code, "aiden") for code in LANGUAGES},
+        "default": DEFAULT_PRESET,
         "languages": LANGUAGES,
     }
 
