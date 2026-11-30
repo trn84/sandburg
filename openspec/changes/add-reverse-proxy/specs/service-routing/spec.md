@@ -99,6 +99,14 @@ When Tailscale is up and the tailnet offers HTTPS certificates, the proxy SHALL 
 - **WHEN** Tailscale is off, or the tailnet has no HTTPS certificates enabled
 - **THEN** the proxy serves HTTP only, the log names the reason, and nothing listens on port 443
 
+#### Scenario: Certificate refused
+- **WHEN** the tailnet offers certificates but none can be obtained, e.g. because Let's Encrypt's rate limit is reached
+- **THEN** the proxy serves HTTP only without redirecting browsers, the log shows the error, and no further certificate is requested until the next container start
+
+#### Scenario: New certificate being issued
+- **WHEN** no certificate is cached and issuing one takes longer than a few seconds
+- **THEN** the proxy serves HTTP without a redirect meanwhile, and switches to HTTPS and the redirect once the certificate is there
+
 ### Requirement: ComfyUI protected outside the tailnet
 When `BIND_ADDR` is not a loopback address, the `/comfyui/` route SHALL require HTTP basic authentication with user `sandburg` and the Sandburg token. When `BIND_ADDR` is loopback, the route SHALL stay open as ComfyUI is today.
 

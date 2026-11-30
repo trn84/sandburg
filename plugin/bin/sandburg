@@ -189,6 +189,7 @@ cmd_status() {
     fi
     code="${out##*$'\n'}"
     ready="${out%$'\n'*}"
+    ready="${ready%$'\n'}" # mcp-proxy ends its JSON with a newline
     # 503 means the MCP proxy is up but still connecting its servers; anything
     # without its JSON is something else answering on that address
     if ! { [ "${code}" = 200 ] || [ "${code}" = 503 ]; } || ! grep -q '"status"' <<< "${ready}"; then

@@ -8,6 +8,8 @@ source /opt/sandburg/bin/common.sh
 
 projects="${WORKSPACE}/projects"
 mkdir -p /var/log/sandburg /run/sandburg "${WORKSPACE}/.sandburg"
+# HTTPS certificate state of the previous boot (start-caddy.sh)
+rm -f /run/sandburg/https-ready /run/sandburg/https-failed /run/sandburg/https-deferred
 for d in blender freecad kicad build123d inkscape openmodelica ngspice browser audio; do
     mkdir -p "${projects}/${d}"
 done

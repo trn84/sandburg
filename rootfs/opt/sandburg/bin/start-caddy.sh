@@ -1,12 +1,40 @@
 #!/usr/bin/env bash
 # Reverse proxy (Caddy): the single entry point for all web services. The
 # routes come from entrypoint.sh (/run/sandburg/caddy-routes.caddy); this script
-# wraps them in an HTTP site and, when the tailnet offers certificates, an
-# HTTPS site for the pod's .ts.net name.
+# wraps them in an HTTP site and, once tailscaled has a certificate for the
+# pod's .ts.net name, an HTTPS site plus a redirect for browsers.
 set -euo pipefail
 LOG_TAG=caddy
 # shellcheck source=common.sh
 source /opt/sandburg/bin/common.sh
+
+sock=/var/run/tailscale/tailscaled.sock
+# Per boot (entrypoint.sh removes them): certificate obtained / refused /
+# Caddy started without HTTPS and waits for it
+ready=/run/sandburg/https-ready
+failed=/run/sandburg/https-failed
+deferred=/run/sandburg/https-deferred
+
+# --- Background mode: get the certificate ------------------------------------
+# Started detached (own session) by the main mode below, so a Caddy restart
+# doesn't kill it. One attempt per boot, so a crash loop can't use up Let's
+# Encrypt's limit of 5 certificates per name and week.
+if [ "${1:-}" = --fetch-cert ]; then
+    name="$2"
+    if out="$(timeout 300 tailscale --socket="${sock}" cert \
+        --cert-file /run/sandburg/tls.crt --key-file /run/sandburg/tls.key "${name}" 2>&1)"; then
+        chmod 600 /run/sandburg/tls.key 2> /dev/null || true
+        touch "${ready}"
+        if [ -f "${deferred}" ]; then
+            log "HTTPS certificate ready – restarting Caddy with HTTPS"
+            supervisorctl -c /opt/sandburg/supervisord.conf restart caddy > /dev/null
+        fi
+    else
+        touch "${failed}"
+        log "WARNING: no HTTPS certificate for ${name}, HTTP only until the next start. tailscale cert said: $(tail -n 3 <<< "${out}" | tr '\n' ' ')"
+    fi
+    exit 0
+fi
 
 routes=/run/sandburg/caddy-routes.caddy
 ports=/run/sandburg/caddy-ports.caddy
@@ -16,12 +44,11 @@ config=/run/sandburg/Caddyfile
 # --- HTTPS through Tailscale -------------------------------------------------
 # The name and the certificate domains are only known once tailscaled is up.
 # Waiting costs nothing: without Tailscale running, nobody on the tailnet can
-# reach the proxy anyway. Caddy gets the certificate from tailscaled itself.
-https_name=""
+# reach the proxy anyway.
+cert_name=""
 if [ -z "${TS_AUTHKEY:-}" ]; then
     log "Tailscale off (TS_AUTHKEY not set) – HTTP only"
 else
-    sock=/var/run/tailscale/tailscaled.sock
     status=""
     for _ in $(seq 1 "${TS_WAIT:-60}"); do
         if status="$(tailscale --socket="${sock}" status --json 2> /dev/null)" &&
@@ -36,10 +63,38 @@ else
     else
         name="$(jq -r '.Self.DNSName // "" | rtrimstr(".")' <<< "${status}")"
         if [ -n "${name}" ] && jq -e --arg n "${name}" '(.CertDomains // []) | index($n) != null' <<< "${status}" > /dev/null; then
-            https_name="${name}"
+            cert_name="${name}"
         else
             log "The tailnet offers no HTTPS certificates (admin console: DNS → HTTPS Certificates) – HTTP only"
         fi
+    fi
+fi
+
+# HTTPS (and the browser redirect) only with a certificate in hand, so browsers
+# are never sent to an HTTPS address that can't answer. A cached certificate
+# (in WORKSPACE/.sandburg/tailscale/certs) comes back in well under a second; a
+# new one takes ~40 s, so Caddy starts with HTTP only meanwhile and restarts
+# once it is there.
+https_name=""
+if [ -n "${cert_name}" ]; then
+    if [ -f "${ready}" ]; then
+        https_name="${cert_name}"
+    elif [ -f "${failed}" ]; then
+        log "No HTTPS certificate this boot (see the warning above) – HTTP only"
+    else
+        rm -f "${deferred}"
+        # detached twice (own session), so supervisord adopts and reaps it
+        (setsid bash "$0" --fetch-cert "${cert_name}" &)
+        for _ in $(seq 1 10); do
+            [ -f "${ready}" ] || [ -f "${failed}" ] && break
+            sleep 1
+        done
+        if [ ! -f "${ready}" ] && [ ! -f "${failed}" ]; then
+            touch "${deferred}"
+            log "Getting an HTTPS certificate for ${cert_name} – HTTP only until it is there"
+        fi
+        # checked again after "deferred": the certificate may have arrived just now
+        [ ! -f "${ready}" ] || https_name="${cert_name}"
     fi
 fi
 
@@ -85,22 +140,6 @@ caddy fmt --overwrite "${config}" 2> /dev/null || true
 
 if [ -n "${https_name}" ]; then
     log "Listening on ${BIND_ADDR}:80 (HTTP) and ${BIND_ADDR}:443 (HTTPS: https://${https_name})"
-    # Caddy asks tailscaled for the certificate on the first TLS handshake. If
-    # tailscaled has none cached, Let's Encrypt takes ~40 s, so do that first
-    # handshake right away instead of making the first (redirected) browser wait.
-    target="${BIND_ADDR}"
-    [ "${target}" != 0.0.0.0 ] || target=127.0.0.1
-    # Detached twice, so supervisord adopts and reaps it once Caddy replaces this script
-    (
-        {
-            sleep 2
-            if curl -s -o /dev/null --max-time 180 --resolve "${https_name}:443:${target}" "https://${https_name}/_healthz"; then
-                log "HTTPS certificate ready"
-            else
-                log "WARNING: HTTPS warm-up request failed – see the Caddy log below"
-            fi
-        } &
-    )
     # Also in the container log, below the summary, which can't know the name
     log "HTTPS: https://${https_name}/" > /proc/1/fd/1 2> /dev/null || true
 else
