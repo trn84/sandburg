@@ -1,7 +1,7 @@
 {
   "name": "sandburg",
   "displayName": "Sandburg",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Connects Claude Code to a Sandburg in the cloud: Blender, FreeCAD, KiCad, build123d, Inkscape, OpenModelica, ngspice, ComfyUI, a browser and speech output via MCP, plus file transfer.",
   "author": {
     "name": "Sandburg contributors"
@@ -28,7 +28,7 @@
     "host": {
       "type": "string",
       "title": "Sandburg address",
-      "description": "Tailscale name (MagicDNS) or IP address of the Sandburg, e.g. sandburg or 100.64.0.12; 127.0.0.1 for a local container",
+      "description": "Tailscale name (MagicDNS) or IP address of the Sandburg, e.g. sandburg or 100.64.0.12; for a local docker compose container 127.0.0.1:8080 (address and proxy port). Needs a Sandburg image with the reverse proxy; for older images use plugin 0.2.0",
       "default": "sandburg",
       "required": true
     },
@@ -43,70 +43,70 @@
   "mcpServers": {
     "blender": {
       "type": "http",
-      "url": "http://${user_config.host}:9090/blender/mcp",
+      "url": "http://${user_config.host}/blender/mcp",
       "headers": {
         "Authorization": "Bearer ${user_config.token}"
       }
     },
     "freecad": {
       "type": "http",
-      "url": "http://${user_config.host}:9090/freecad/mcp",
+      "url": "http://${user_config.host}/freecad/mcp",
       "headers": {
         "Authorization": "Bearer ${user_config.token}"
       }
     },
     "kicad": {
       "type": "http",
-      "url": "http://${user_config.host}:9090/kicad/mcp",
+      "url": "http://${user_config.host}/kicad/mcp",
       "headers": {
         "Authorization": "Bearer ${user_config.token}"
       }
     },
     "comfyui": {
       "type": "http",
-      "url": "http://${user_config.host}:9090/comfyui/mcp",
+      "url": "http://${user_config.host}/comfyui/mcp",
       "headers": {
         "Authorization": "Bearer ${user_config.token}"
       }
     },
     "build123d": {
       "type": "http",
-      "url": "http://${user_config.host}:9090/build123d/mcp",
+      "url": "http://${user_config.host}/build123d/mcp",
       "headers": {
         "Authorization": "Bearer ${user_config.token}"
       }
     },
     "inkscape": {
       "type": "http",
-      "url": "http://${user_config.host}:9090/inkscape/mcp",
+      "url": "http://${user_config.host}/inkscape/mcp",
       "headers": {
         "Authorization": "Bearer ${user_config.token}"
       }
     },
     "openmodelica": {
       "type": "http",
-      "url": "http://${user_config.host}:9090/openmodelica/mcp",
+      "url": "http://${user_config.host}/openmodelica/mcp",
       "headers": {
         "Authorization": "Bearer ${user_config.token}"
       }
     },
     "ngspice": {
       "type": "http",
-      "url": "http://${user_config.host}:9090/ngspice/mcp",
+      "url": "http://${user_config.host}/ngspice/mcp",
       "headers": {
         "Authorization": "Bearer ${user_config.token}"
       }
     },
     "browser": {
       "type": "http",
-      "url": "http://${user_config.host}:9090/browser/mcp",
+      "url": "http://${user_config.host}/browser/mcp",
       "headers": {
         "Authorization": "Bearer ${user_config.token}"
       }
     },
     "voice": {
       "type": "http",
-      "url": "http://${user_config.host}:9090/voice/mcp",
+      "url": "http://${user_config.host}/voice/mcp",
       "headers": {
         "Authorization": "Bearer ${user_config.token}"
       }

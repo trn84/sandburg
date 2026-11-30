@@ -46,10 +46,13 @@ From any device in your tailnet you can also open:
 
 | What | Address | Login |
 |---|---|---|
-| Desktop with Blender, FreeCAD and the browser | `http://sandburg:6080/vnc.html` | Password in `/workspace/.vnc-password` |
-| Files | `http://sandburg:8090` | User `sandburg`, password: your token |
-| ComfyUI | `http://sandburg:8188` | – |
-| OpenCode (with `ENABLE_OPENCODE=1`) | `http://sandburg:4096` | User `opencode`, password: your token |
+| Dashboard with a card per service | `http://sandburg/` | – |
+| Desktop with Blender, FreeCAD and the browser | `http://sandburg/vnc/` | Password in `/workspace/.vnc-password` |
+| Files | `http://sandburg/files/` | User `sandburg`, password: your token |
+| ComfyUI | `http://sandburg/comfyui/` | – |
+| OpenCode (with `ENABLE_OPENCODE=1`) | `http://sandburg:4096/` | User `opencode`, password: your token |
+
+Everything goes through one reverse proxy on the pod. With HTTPS certificates enabled in your tailnet, the same paths also work at `https://sandburg.<your-tailnet>.ts.net/`.
 
 **Security:** your tailnet is the boundary. Anyone who can reach the pod and has the token effectively has a shell on it, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls). Don't expose ports in RunPod: ComfyUI has no authentication.
 

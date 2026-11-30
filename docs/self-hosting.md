@@ -13,12 +13,14 @@ The Sandburg also runs without RunPod and Tailscale, with Docker and the [NVIDIA
 cp .env.example .env      # leave TS_AUTHKEY empty, set SANDBURG_TOKEN
 docker compose pull       # prebuilt image from ghcr.io/trn84/sandburg:latest
 docker compose up -d
-# MCP:     http://localhost:9090/<service>/mcp
-# Files:   http://localhost:8090                 (user sandburg, password = token)
-# Desktop: http://localhost:6080/vnc.html
-# ComfyUI: http://localhost:8188
-# OpenCode: http://localhost:4096                (with ENABLE_OPENCODE=1, user opencode)
-# Terminal: http://localhost:7681                (with ENABLE_TERMINAL=1 + TERMINAL_PASSWORD)
+# Everything goes through the reverse proxy on one port (PROXY_PORT, default 8080):
+# Dashboard: http://localhost:8080/
+# MCP:       http://localhost:8080/<service>/mcp
+# Files:     http://localhost:8080/files/            (user sandburg, password = token)
+# Desktop:   http://localhost:8080/vnc/
+# ComfyUI:   http://localhost:8080/comfyui/          (user sandburg, password = token)
+# Terminal:  http://localhost:8080/terminal/         (with ENABLE_TERMINAL=1 + TERMINAL_PASSWORD)
+# OpenCode:  http://localhost:4096/                  (with ENABLE_OPENCODE=1, user opencode; own port)
 ```
 
 To build the image yourself instead, run `docker compose up -d --build`. Run `pull` explicitly when you want the GHCR image: if the image is missing locally, `up` builds it instead of pulling it. Set `SANDBURG_IMAGE` in `.env` to use a different image or tag.
@@ -27,18 +29,16 @@ For your own OpenCode settings, such as an extra LLM provider, copy `opencode.js
 
 `docker compose up` reads `.env` through `env_file`, with or without `-d`. After changing `.env`, run `docker compose up -d` again, which recreates the container. `docker compose restart` keeps the old values. Logs: `docker compose logs -f`.
 
-By default the ports are only published on `127.0.0.1` (see [On a server in a private network](#on-a-server-in-a-private-network) to change that), and the volume is the `workspace/` folder next to `docker-compose.yml`.
+By default the proxy's ports (8080 and OpenCode's 4096) are only published on `127.0.0.1` (see [On a server in a private network](#on-a-server-in-a-private-network) to change that), and the volume is the `workspace/` folder next to `docker-compose.yml`. Under docker compose, ComfyUI asks for user `sandburg` and the token, because the proxy port can be published beyond your machine. Earlier versions published one port per service and used `DASHBOARD_PORT`; rename it to `PROXY_PORT` in an existing `.env`.
 
 The GPUs are passed in through [CDI](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html) (`nvidia.com/gpu=all`). This needs Docker 25 or newer and the CDI spec of the NVIDIA Container Toolkit, which recent versions generate on their own: `nvidia-ctk cdi list` should list `nvidia.com/gpu=all`, otherwise create it with `sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml`. With the older `driver: nvidia` reservation, a host with cgroup v2 and the systemd cgroup driver takes the GPU away from the container on every `systemctl daemon-reload` (e.g. after package updates), and Blender, ComfyUI and `nvidia-smi` then fail with `Failed to initialize NVML: Unknown Error`. CDI avoids that. If the driver is updated, the spec has to be regenerated.
 
 ## On a server through an SSH tunnel
 
-On a GPU server you can reach over SSH, start the container exactly as [on your own machine](#on-your-own-machine), with the repository and `.env` on the server. The ports stay on the server's `127.0.0.1`, and an SSH tunnel forwards them to your machine:
+On a GPU server you can reach over SSH, start the container exactly as [on your own machine](#on-your-own-machine), with the repository and `.env` on the server. The proxy port stays on the server's `127.0.0.1`, and an SSH tunnel forwards it to your machine:
 
 ```bash
-ssh -N -L 9090:127.0.0.1:9090 -L 8090:127.0.0.1:8090 \
-       -L 6080:127.0.0.1:6080 -L 8188:127.0.0.1:8188 -L 4096:127.0.0.1:4096 \
-       -L 7681:127.0.0.1:7681 user@server
+ssh -N -L 8080:127.0.0.1:8080 -L 4096:127.0.0.1:4096 user@server
 ```
 
 Or once in `~/.ssh/config`, then `ssh -N sandburg-server`:
@@ -47,17 +47,13 @@ Or once in `~/.ssh/config`, then `ssh -N sandburg-server`:
 Host sandburg-server
     HostName server.example.com
     User user
-    LocalForward 9090 127.0.0.1:9090
-    LocalForward 8090 127.0.0.1:8090
-    LocalForward 6080 127.0.0.1:6080
-    LocalForward 8188 127.0.0.1:8188
+    LocalForward 8080 127.0.0.1:8080
     LocalForward 4096 127.0.0.1:4096
-    LocalForward 7681 127.0.0.1:7681
 ```
 
-While the tunnel is open, everything is reachable at the same `localhost` addresses as with a local container. Only 9090 (MCP) and 8090 (files) are needed for Claude Code. 6080 and 8188 are for the desktop and the ComfyUI web UI in your browser, 4096 for OpenCode, 7681 for the web terminal.
+While the tunnel is open, everything is reachable at the same `localhost` addresses as with a local container. Port 8080 carries everything Claude Code needs (MCP and files) and the web interfaces; 4096 is only for OpenCode.
 
-The address in the plugin is therefore `127.0.0.1`, but the token is the **server's**: `SANDBURG_TOKEN` from the `.env` on the server, or `workspace/.sandburg-token` there if you left it empty. The token in a `.env` on your own machine does not apply. With the wrong token, all MCP servers fail with HTTP 401. To read it on the server:
+The address in the plugin is therefore `127.0.0.1:8080`, but the token is the **server's**: `SANDBURG_TOKEN` from the `.env` on the server, or `workspace/.sandburg-token` there if you left it empty. The token in a `.env` on your own machine does not apply. With the wrong token, all MCP servers fail with HTTP 401. To read it on the server:
 
 ```bash
 ssh sandburg-server 'cd sandburg && grep "^SANDBURG_TOKEN=" .env || cat workspace/.sandburg-token'
@@ -65,15 +61,15 @@ ssh sandburg-server 'cd sandburg && grep "^SANDBURG_TOKEN=" .env || cat workspac
 
 ## On a server in a private network
 
-If your machine can reach the server directly, e.g. because the server is in an institute's intranet and you dial into it via VPN, you can skip the tunnel and publish the ports on the server's intranet address. In the `.env` on the server:
+If your machine can reach the server directly, e.g. because the server is in an institute's intranet and you dial into it via VPN, you can skip the tunnel and publish the proxy on the server's intranet address. In the `.env` on the server:
 
 ```bash
 PUBLISH_ADDR=10.8.0.5   # the server's intranet IP; 0.0.0.0 = all interfaces
 ```
 
-Then `docker compose up -d`, and everything is reachable at `http://10.8.0.5:9090/...`, `:8090`, `:6080/vnc.html`, `:4096` and `:7681`. `PUBLISH_ADDR` covers MCP, files, noVNC, OpenCode and the web terminal, which are protected by `SANDBURG_TOKEN` (OpenCode too), the VNC password and `TERMINAL_PASSWORD`. Everyone in that network can reach these ports, in an institute's intranet possibly thousands of people, so use a long `SANDBURG_TOKEN`. The connection is plain HTTP: the VPN encrypts the way from your machine into the intranet, but not inside it. The VNC password is limited to 8 characters by VNC itself.
+Then `docker compose up -d`, and everything is reachable at `http://10.8.0.5:8080/` (dashboard, `/files/`, `/vnc/`, `/comfyui/`, `/terminal/`, `/<service>/mcp`) and OpenCode at `http://10.8.0.5:4096/`. MCP, files and OpenCode are protected by `SANDBURG_TOKEN`, the desktop by the VNC password, the web terminal by `TERMINAL_PASSWORD`, and ComfyUI asks for user `sandburg` and the token. Everyone in that network can reach these ports, in an institute's intranet possibly thousands of people, so use a long `SANDBURG_TOKEN`. The connection is plain HTTP: the VPN encrypts the way from your machine into the intranet, but not inside it. The VNC password is limited to 8 characters by VNC itself.
 
-ComfyUI (8188) always stays on `127.0.0.1`. It has no authentication: anyone who reaches the port could run workflows and install custom nodes, i.e. run code in the container. Claude Code doesn't need the port (it talks to ComfyUI through MCP), only the web UI in your browser does. Forward just that port with `ssh -N -L 8188:127.0.0.1:8188 user@server`.
+ComfyUI itself has no authentication: anyone who reaches it could run workflows and install custom nodes, i.e. run code in the container. That's why the proxy puts the token in front of `/comfyui/` whenever it listens beyond localhost, as it does under docker compose. ComfyUI's own port is never published.
 
 If the server has a firewall (e.g. `ufw`), note that Docker publishes ports past it through its own iptables rules. Binding to the intranet IP instead of `0.0.0.0` is what keeps the ports off a public interface.
 
@@ -86,14 +82,14 @@ Under `/plugin` → **Installed** → *sandburg* → **Configure options** (or `
 | | Address | Token |
 |---|---|---|
 | Pod | its Tailscale name (`TS_HOSTNAME`, default `sandburg`) | the pod's token (`SANDBURG_TOKEN` on RunPod, or `/workspace/.sandburg-token` on the pod) |
-| Local container | `127.0.0.1` | `SANDBURG_TOKEN` from your `.env` (or `workspace/.sandburg-token` if you left it empty) |
-| Server through an SSH tunnel | `127.0.0.1` | `SANDBURG_TOKEN` from the server's `.env` (or `workspace/.sandburg-token` on the server) |
-| Server in a private network | the server's intranet IP (`PUBLISH_ADDR`) | same as through an SSH tunnel |
+| Local container | `127.0.0.1:8080` (the proxy port, `PROXY_PORT`) | `SANDBURG_TOKEN` from your `.env` (or `workspace/.sandburg-token` if you left it empty) |
+| Server through an SSH tunnel | `127.0.0.1:8080` | `SANDBURG_TOKEN` from the server's `.env` (or `workspace/.sandburg-token` on the server) |
+| Server in a private network | the server's intranet IP and proxy port, e.g. `10.8.0.5:8080` | same as through an SSH tunnel |
 
 In the VS Code extension, `/plugin` is not available. There, set the values in a terminal instead, e.g. for the local container (run in the repository, takes the token from `.env`):
 
 ```bash
-printf '{"host":"127.0.0.1","token":"%s"}' "$(grep '^SANDBURG_TOKEN=' .env | cut -d= -f2-)" |
+printf '{"host":"127.0.0.1:8080","token":"%s"}' "$(grep '^SANDBURG_TOKEN=' .env | cut -d= -f2-)" |
     claude plugin configure sandburg@sandburg --values-stdin
 ```
 

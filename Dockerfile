@@ -32,6 +32,10 @@ RUN git clone --depth 1 --branch "${MCP_PROXY_VERSION}" https://github.com/tbxar
 # Built on a glibc Node image (upstream uses Alpine) and only the build output
 # is copied into the Sandburg. Pinned to a commit, not a tag: the last release
 # (v0.15.4) is from 2024.
+# Cards link to the reverse proxy's paths (/files/ …), but Mafl renders a card as
+# a link only if new URL(link) parses, which rejects paths without a host. The
+# patch lets links starting with "/" through; the grep fails the build if it
+# stops applying.
 # Nitro bakes the config folder into the build as an absolute path, <build
 # dir>/data. So the build runs in /opt/mafl, where the output ends up in the
 # Sandburg, and the grep fails the build if that path ever changes.
@@ -41,6 +45,8 @@ RUN git init /opt/mafl \
     && cd /opt/mafl \
     && git fetch --depth 1 https://github.com/hywax/mafl.git "${MAFL_REF}" \
     && git checkout --quiet FETCH_HEAD \
+    && sed -i 's|^\(\s*\)const _url = new URL(ur)$|\1if (ur.startsWith(\x27/\x27)) return true\n&|' src/utils/validation.ts \
+    && grep -q "if (ur.startsWith('/')) return true" src/utils/validation.ts \
     && yarn install --frozen-lockfile \
     && yarn run build \
     && test -f .output/server/index.mjs \
@@ -68,6 +74,8 @@ ARG COMFY_MCP_VERSION=0.10.0
 ARG DUFS_VERSION=0.47.0
 ARG TTYD_VERSION=1.7.7
 ARG TTYD_SHA256=8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55
+ARG CADDY_VERSION=2.11.9
+ARG CADDY_SHA512=0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75
 ARG OHMYZSH_REF=c0140703a53eb0d22be44f7bac318d0baacc927c
 ARG P10K_REF=604f19a9eaa18e76db2e60b8d446d5f879065f90
 ARG ZSH_AUTOSUGGESTIONS_REF=85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5
@@ -146,6 +154,14 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 RUN curl -fsSL "https://github.com/sigoden/dufs/releases/download/v${DUFS_VERSION}/dufs-v${DUFS_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
         | tar -xz -C /usr/local/bin dufs \
     && dufs --version
+
+# --- Caddy (reverse proxy: the single entry point for all web services) -------
+# Checked against the release's SHA-512 (caddy_<version>_checksums.txt).
+RUN curl -fsSL -o /tmp/caddy.tar.gz "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz" \
+    && echo "${CADDY_SHA512}  /tmp/caddy.tar.gz" | sha512sum -c - \
+    && tar -xzf /tmp/caddy.tar.gz -C /usr/local/bin caddy \
+    && rm /tmp/caddy.tar.gz \
+    && caddy version
 
 # --- Web terminal (optional: ENABLE_TERMINAL=1) -------------------------------
 # ttyd serves a root shell in the browser, so its binary is checked against a
@@ -320,12 +336,13 @@ RUN chmod +x /opt/sandburg/bin/* \
 WORKDIR /workspace
 
 # For documentation only – in normal operation everything goes through Tailscale.
-# 9090 = MCP proxy, 8090 = file server, 6080 = noVNC, 8188 = ComfyUI web UI,
-# 4096 = OpenCode web UI, 80 = Mafl dashboard, 7681 = web terminal (ttyd)
-EXPOSE 80 9090 8090 6080 8188 4096 7681
+# Caddy is the only entry point: 80 = HTTP, 443 = HTTPS (with Tailscale
+# certificates), 4096 = OpenCode (its web UI can't run under a path prefix).
+# The services behind it listen on 127.0.0.2 (BACKEND_ADDR).
+EXPOSE 80 443 4096
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:9090/_healthz > /dev/null || exit 1
+    CMD curl -fsS http://127.0.0.1/_healthz > /dev/null || exit 1
 
 ENTRYPOINT ["/opt/sandburg/bin/entrypoint.sh"]
 

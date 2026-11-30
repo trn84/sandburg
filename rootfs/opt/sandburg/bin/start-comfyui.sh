@@ -12,6 +12,7 @@ if ! nvidia-smi -L > /dev/null 2>&1; then
     extra+=(--cpu)
 fi
 cd /opt/ComfyUI
-# The web UI has no authentication. BIND_ADDR is 127.0.0.1 except under
-# docker compose; Tailscale forwards to 127.0.0.1 anyway.
-exec /opt/ComfyUI/.venv/bin/python main.py --listen "${BIND_ADDR}" --port 8188 "${extra[@]}"
+# The web UI has no authentication. It listens on the backend address only and
+# is reached through the reverse proxy, which adds a login when the proxy is
+# reachable beyond this machine (entrypoint.sh).
+exec /opt/ComfyUI/.venv/bin/python main.py --listen "${BACKEND_ADDR}" --port 8188 "${extra[@]}"

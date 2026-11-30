@@ -50,9 +50,9 @@ absolute path on the pod, without a host, `file://` or any other prefix:
   path, e.g. `[enclosure.stl](/workspace/projects/freecad/enclosure.stl)`, and name the path
   relative to `/workspace/projects` so the user can download it from the file server.
 
-The user downloads and uploads through the file server at `http://<sandburg>:8090` (in the
+The user downloads and uploads through the file server at `http://<sandburg>/files/` (in the
 browser or as a WebDAV drive), with paths relative to `/workspace/projects`
-(`freecad/enclosure.stl` is `http://<sandburg>:8090/freecad/enclosure.stl`).
+(`freecad/enclosure.stl` is `http://<sandburg>/files/freecad/enclosure.stl`).
 
 - **The result is finished:** save or export it to the matching folder, then embed or link it
   as above and name the path relative to `/workspace/projects` (for example

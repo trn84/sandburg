@@ -19,8 +19,10 @@ if [ -f "${config}" ]; then
 fi
 host="${SANDBURG_HOST:-${host:-sandburg}}"
 token="${SANDBURG_TOKEN:-${token:-}}"
-files="http://${host}:8090"
-proxy="http://${host}:9090"
+# Everything goes through the Sandburg's reverse proxy; host may carry a port
+# (127.0.0.1:8080 for a local docker compose container).
+files="http://${host}/files"
+proxy="http://${host}"
 
 die() {
     echo "sandburg: $*" >&2
@@ -62,6 +64,17 @@ is_dir() {
     fcurl "${files}/$(urlpath "$1")?json" 2> /dev/null | grep -q '"paths"'
 }
 
+# Images from before the reverse proxy served MCP on :9090 and files on :8090.
+# True if the host looks like one: no MCP proxy behind /_readyz, but on :9090.
+old_image() {
+    curl -fsS --max-time 5 "${proxy}/_readyz" 2> /dev/null | grep -q '"status"' && return 1
+    curl -fsS --max-time 5 "http://${host%:*}:9090/_readyz" > /dev/null 2>&1
+}
+
+die_old_image() {
+    die "the Sandburg at ${host} did not answer at /files/ and /_readyz, but on the old port 9090: it runs an image without the reverse proxy. Update the image, or use plugin 0.2.0 with it."
+}
+
 # After an error: a readable cause instead of just "curl: (22)"
 explain() {
     local code
@@ -69,8 +82,14 @@ explain() {
         curl -s -o /dev/null -w '%{http_code}' --max-time 10 --config - "$1" 2> /dev/null || true)"
     case "${code}" in
         401 | 403) die "login rejected – check the token" ;;
-        404) die "not found: $2" ;;
-        000) die "Sandburg at ${host} not reachable – is the pod running, and is this machine in the tailnet?" ;;
+        404)
+            old_image && die_old_image
+            die "not found: $2"
+            ;;
+        000)
+            old_image && die_old_image
+            die "Sandburg at ${host} not reachable – is the pod running, and is this machine in the tailnet?"
+            ;;
         *) die "error (HTTP ${code}) for: $2" ;;
     esac
 }
@@ -132,9 +151,18 @@ cmd_url() {
 }
 
 cmd_status() {
-    local ready
-    if ! ready="$(curl -sS --max-time 10 "${proxy}/_readyz" 2>&1)"; then
-        die "Sandburg at ${host} not reachable (${ready}). Is the pod running, and is this machine in the tailnet?"
+    local out code ready
+    if ! out="$(curl -sS --max-time 10 -w '\n%{http_code}' "${proxy}/_readyz" 2>&1)"; then
+        old_image && die_old_image
+        die "Sandburg at ${host} not reachable ($(head -n 1 <<< "${out}")). Is the pod running, and is this machine in the tailnet?"
+    fi
+    code="${out##*$'\n'}"
+    ready="${out%$'\n'*}"
+    # 503 means the MCP proxy is up but still connecting its servers; anything
+    # without its JSON is something else answering on that address
+    if ! { [ "${code}" = 200 ] || [ "${code}" = 503 ]; } || ! grep -q '"status"' <<< "${ready}"; then
+        old_image && die_old_image
+        die "Sandburg at ${host}: unexpected answer at /_readyz (HTTP ${code}). Is this the right address?"
     fi
     echo "Sandburg ${host}: ${ready}"
     if [ -n "${token}" ]; then

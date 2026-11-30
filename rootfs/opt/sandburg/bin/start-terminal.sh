@@ -18,18 +18,19 @@ mkdir -p "${WORKSPACE}/projects"
 export ZDOTDIR=/opt/sandburg/zsh GITSTATUS_CACHE_DIR=/opt/gitstatus SHELL=/usr/bin/zsh
 
 # -W: writable (ttyd is read-only by default), -O: refuse cross-origin
-# WebSockets, -m: at most 5 sessions at once. Token-protected services listen on
-# BIND_ADDR; this one is password-protected and follows the same rule.
+# WebSockets, -m: at most 5 sessions at once. Listens on the backend address
+# and is reached through the reverse proxy at /terminal/ (--base-path).
 # --debug 3 (errors and warnings): at the default level ttyd logs the
 # credential base64-encoded, i.e. readable, at startup.
-log "Starting on ${BIND_ADDR}:7681 for user ${user}"
+log "Starting on ${BACKEND_ADDR}:7681 for user ${user}"
 exec /usr/local/bin/ttyd \
     --debug 3 \
     --writable \
     --check-origin \
     --max-clients 5 \
-    --interface "${BIND_ADDR}" \
+    --interface "${BACKEND_ADDR}" \
     --port 7681 \
+    --base-path /terminal \
     --cwd "${WORKSPACE}/projects" \
     --credential "${user}:${pass}" \
     --client-option "fontFamily=MesloLGS NF, monospace" \

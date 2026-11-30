@@ -1,7 +1,7 @@
 {
   "mcpProxy": {
-    "baseURL": "http://${TS_HOSTNAME}:9090",
-    "addr": "${BIND_ADDR}:9090",
+    "baseURL": "http://${TS_HOSTNAME}",
+    "addr": "${BACKEND_ADDR}:9090",
     "name": "Sandburg",
     "version": "1.0.0",
     "type": "streamable-http",
@@ -54,6 +54,7 @@
         "HOME": "/root",
         "PATH": "/opt/ComfyUI/.venv/bin:/usr/local/bin:/usr/bin:/bin",
         "COMFY_BIN": "/opt/ComfyUI/.venv/bin/comfy",
+        "COMFY_LOCAL_URL": "http://${BACKEND_ADDR}:8188",
         "DO_NOT_TRACK": "1"
       }
     },

@@ -45,7 +45,7 @@ jq '{
             | with_entries(select(.value.command != "/usr/local/bin/sandburg-disabled-mcp"))
             | with_entries(.value = {
                 type: "remote",
-                url: "http://127.0.0.1:9090/\(.key)/mcp",
+                url: "http://\(env.BACKEND_ADDR):9090/\(.key)/mcp",
                 headers: {Authorization: "Bearer {env:SANDBURG_TOKEN}"},
                 oauth: false,
                 timeout: {execution: ((.value.timeout // "10m") | if endswith("m") then (rtrimstr("m") | tonumber * 60000) else 600000 end)}
@@ -65,7 +65,7 @@ if [ -z "${OPENCODE_CONFIG_CONTENT:-}" ] && [ -f "${own_config}" ]; then
 fi
 
 # OpenCode connects to the MCP servers once at startup.
-wait_for_port 9090 120 || log "WARNING: MCP proxy not reachable on port 9090 – the tools will be missing"
+wait_for_port 9090 120 "${BACKEND_ADDR}" || log "WARNING: MCP proxy not reachable on port 9090 – the tools will be missing"
 
 cd "${WORKSPACE}/projects"
 # OpenCode identifies a project by the first commit of its git repository, so
@@ -80,6 +80,8 @@ if ! git rev-parse --verify -q HEAD > /dev/null 2>&1; then
 fi
 
 # "serve" runs OpenCode's server, including its web UI, in the foreground
-# instead of as a background service. Password-protected; BIND_ADDR is
-# 127.0.0.1 except under docker compose, Tailscale forwards to 127.0.0.1 anyway.
-exec /usr/local/bin/opencode serve --hostname "${BIND_ADDR}" --port 4096
+# instead of as a background service. Password-protected; listens on the
+# backend address. Its web UI can't run under a path prefix, so Caddy serves it
+# on port 4096 of its own (4097 here, because Caddy on 0.0.0.0:4096 under
+# docker compose would collide with a backend on 4096).
+exec /usr/local/bin/opencode serve --hostname "${BACKEND_ADDR}" --port 4097

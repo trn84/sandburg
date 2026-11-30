@@ -3,12 +3,14 @@
 #   docker compose pull && docker compose up -d   (prebuilt image from GHCR)
 #   docker compose up -d --build                  (or build it yourself)
 #
-# Without Tailscale, everything is reachable via the ports published on 127.0.0.1
-# (PUBLISH_ADDR in .env, ComfyUI always 127.0.0.1), e.g. http://localhost:9090/blender/mcp and
-# http://localhost:6080/vnc.html, files at http://localhost:8090,
-# OpenCode (ENABLE_OPENCODE=1) at http://localhost:4096,
-# dashboard at http://localhost:8080 (DASHBOARD_PORT in .env),
-# web terminal (ENABLE_TERMINAL=1 + TERMINAL_PASSWORD) at http://localhost:7681
+# Without Tailscale, everything is reachable through the reverse proxy on one
+# port, 127.0.0.1:8080 by default (PROXY_PORT and PUBLISH_ADDR in .env):
+#   dashboard http://localhost:8080/, MCP http://localhost:8080/<service>/mcp,
+#   files http://localhost:8080/files/, desktop http://localhost:8080/vnc/,
+#   ComfyUI http://localhost:8080/comfyui/ (user sandburg, password = token),
+#   web terminal http://localhost:8080/terminal/ (ENABLE_TERMINAL=1 + TERMINAL_PASSWORD),
+#   OpenCode http://localhost:4096/ (ENABLE_OPENCODE=1; its own port, see below)
+# The Claude Code plugin's address is then 127.0.0.1:8080.
 services:
   sandburg:
     build: .
@@ -16,27 +18,25 @@ services:
     image: ${SANDBURG_IMAGE:-ghcr.io/trn84/sandburg:latest}
     env_file: .env
     environment:
-      # Listen on all interfaces inside the container so Docker can publish the
-      # ports. The host addresses below decide who can reach them. Never do this
-      # on a cloud pod: ComfyUI has no authentication.
+      # The reverse proxy listens on all interfaces inside the container so
+      # Docker can publish its port; the services behind it stay on 127.0.0.2.
+      # The host addresses below decide who can reach the proxy. Never do this
+      # on a cloud pod.
       BIND_ADDR: 0.0.0.0
     volumes:
       - ./workspace:/workspace
       # Own OpenCode settings (OPENCODE_CONFIG_FILE in .env, see opencode.jsonc.example)
       - ${OPENCODE_CONFIG_FILE:-./opencode.jsonc.example}:/etc/sandburg/opencode.jsonc:ro
     ports:
-      # Token / password protected: MCP, files, noVNC, OpenCode, web terminal
-      - "${PUBLISH_ADDR:-127.0.0.1}:9090:9090"
-      - "${PUBLISH_ADDR:-127.0.0.1}:8090:8090"
-      - "${PUBLISH_ADDR:-127.0.0.1}:6080:6080"
+      # Reverse proxy (Caddy): dashboard, MCP, files, desktop, ComfyUI and the
+      # web terminal, each under its own path. Port 80 inside the container,
+      # 8080 on the host by default because binding 80 needs root on most hosts.
+      # MCP, files, OpenCode and the terminal need the token or a password;
+      # ComfyUI then asks for the token too (user sandburg).
+      - "${PUBLISH_ADDR:-127.0.0.1}:${PROXY_PORT:-8080}:80"
+      # OpenCode's web UI can't run under a path, so the proxy serves it on a
+      # port of its own (password-protected)
       - "${PUBLISH_ADDR:-127.0.0.1}:4096:4096"
-      - "${PUBLISH_ADDR:-127.0.0.1}:7681:7681"
-      # Dashboard: only links, no secrets. Port 80 inside the container, 8080 on the
-      # host by default because binding 80 needs root on most hosts
-      - "${PUBLISH_ADDR:-127.0.0.1}:${DASHBOARD_PORT:-8080}:80"
-      # ComfyUI has no authentication, so only this machine; from elsewhere
-      # through an SSH tunnel (see docs/self-hosting.md)
-      - "127.0.0.1:8188:8188"
     shm_size: 8gb
     # GPUs via CDI: the device nodes become part of the container spec. With the
     # classic "driver: nvidia" hook on cgroup v2 + the systemd cgroup driver, every

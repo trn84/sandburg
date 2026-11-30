@@ -12,7 +12,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
-    <img src="assets/architecture.svg" alt="Architecture: Claude Code with the sandburg plugin on your machine connects through Tailscale to mcp-proxy on port 9090 of the GPU pod, which routes to the MCP servers for Blender, FreeCAD, build123d, KiCad, ngspice, OpenModelica, Inkscape, ComfyUI, the browser and voice. The tailnet also reaches the file server (8090), the noVNC desktop (6080), the ComfyUI web UI (8188) and, optionally, the OpenCode web UI (4096), an agent on the pod for any LLM that uses the same MCP servers.">
+    <img src="assets/architecture.svg" alt="Architecture: Claude Code with the sandburg plugin on your machine connects through Tailscale to the reverse proxy on port 80 of the GPU pod, which passes /service/mcp to mcp-proxy and on to the MCP servers for Blender, FreeCAD, build123d, KiCad, ngspice, OpenModelica, Inkscape, ComfyUI, the browser and voice. The same proxy serves the file server (/files/), the noVNC desktop (/vnc/), the ComfyUI web UI (/comfyui/) and, optionally, the OpenCode web UI (port 4096), an agent on the pod for any LLM that uses the same MCP servers.">
   </picture>
 </p>
 
@@ -90,20 +90,30 @@ It also works without the plugin: copy `client/mcp.json.example` into your proje
 
 Without MagicDNS, enter the pod's 100.x IP instead of `sandburg` (`tailscale status`). If an old pod with the same name is still in the tailnet, Tailscale assigns `sandburg-1`. Ephemeral keys avoid this.
 
-**Other interfaces in the tailnet:**
+**Other interfaces in the tailnet:** everything goes through one reverse proxy ([Caddy](https://caddyserver.com)) on port 80, with a path per service. The services themselves listen on `127.0.0.2`, which Tailscale doesn't forward, so their own ports are not reachable from outside.
 
-- Dashboard with a card per service and links to the web interfaces below: `http://sandburg` (port 80, `ENABLE_DASHBOARD=0` turns it off)
-- Desktop with Blender, FreeCAD and browser: `http://sandburg:6080/vnc.html` (password in `/workspace/.vnc-password`)
-- ComfyUI: `http://sandburg:8188`
-- OpenCode (with `ENABLE_OPENCODE=1`): `http://sandburg:4096`, see below
-- Web terminal (with `ENABLE_TERMINAL=1` and `TERMINAL_PASSWORD`): `http://sandburg:7681`, zsh with oh-my-zsh and Powerlevel10k, starting in `/workspace/projects`. Log in with `TERMINAL_USER` (default `sandburg`) and the password. The prompt uses Nerd Font icons: install [MesloLGS NF](https://github.com/romkatv/powerlevel10k#manual-font-installation) on the machine you browse from, otherwise you see placeholder boxes. Each browser tab is its own shell and ends when the tab closes
+| Path | Service | Login |
+|---|---|---|
+| `http://sandburg/` | Dashboard with a card per service (`ENABLE_DASHBOARD=0` turns it off; `/` then lists the paths) | – |
+| `http://sandburg/files/` | File server and WebDAV, see [Exchange files](#5-exchange-files) | `sandburg` / token |
+| `http://sandburg/vnc/` | Desktop with Blender, FreeCAD and browser (noVNC) | password in `/workspace/.vnc-password` |
+| `http://sandburg/comfyui/` | ComfyUI web UI | none on the tailnet; `sandburg` / token under docker compose |
+| `http://sandburg/terminal/` | Web terminal (with `ENABLE_TERMINAL=1` and `TERMINAL_PASSWORD`) | `TERMINAL_USER` / `TERMINAL_PASSWORD` |
+| `http://sandburg:4096/` | OpenCode (with `ENABLE_OPENCODE=1`), see below. Its web UI can't run under a path, so the proxy serves it on a port of its own; `http://sandburg/opencode/` redirects there | `opencode` / token |
+| `http://sandburg/<service>/mcp` | MCP servers (`blender`, `freecad`, …), used by the plugin | bearer token |
+
+A path without a trailing slash redirects to the one with it. A service that is switched off has no route (404), and one that is still starting answers 502. The routes are generated at every start from the `ENABLE_*` variables (`web_routes` in `rootfs/opt/sandburg/bin/entrypoint.sh`); to add a web service, add a row there.
+
+**HTTPS:** if HTTPS certificates are enabled in your tailnet ([admin console](https://login.tailscale.com/admin/dns) → *DNS* → enable MagicDNS, then *HTTPS Certificates* → *Enable HTTPS*), the proxy also serves every path at `https://sandburg.<tailnet>.ts.net/` with a certificate browsers trust; the container log shows the full name. The web terminal and noVNC then get clipboard access. Plain HTTP on `http://sandburg/` keeps working without a redirect, because the short name has no certificate of its own; the plugin uses it, and the tailnet encrypts that traffic anyway. The certificate is cached in `/workspace/.sandburg/tailscale`, so a restarted pod doesn't request a new one each time. Without HTTPS in the tailnet, or without Tailscale, only HTTP is served and the log (`/var/log/sandburg/caddy.log`) says why. Note that the name ends up in the public certificate transparency logs.
+
+The web terminal is zsh with oh-my-zsh and Powerlevel10k, starting in `/workspace/projects`. The prompt uses Nerd Font icons: install [MesloLGS NF](https://github.com/romkatv/powerlevel10k#manual-font-installation) on the machine you browse from, otherwise you see placeholder boxes. Each browser tab is its own shell and ends when the tab closes.
 
 ### OpenCode in the browser
 
 As an alternative to Claude Code, the Sandburg can run [OpenCode](https://opencode.ai) itself: a coding agent with a web interface that works with any LLM (OpenRouter, OpenAI, Anthropic, Gemini, an OpenAI-compatible endpoint …). Nothing needs to be installed on your machine; a browser in the tailnet is enough.
 
 1. Set `ENABLE_OPENCODE=1` on the pod.
-2. Open `http://sandburg:4096` and log in as user `opencode` with the Sandburg token as the password. OpenCode works in `/workspace/projects`.
+2. Open `http://sandburg:4096/` (or follow the OpenCode card on the dashboard) and log in as user `opencode` with the Sandburg token as the password. OpenCode works in `/workspace/projects`.
 3. Choose a provider and model in OpenCode and enter the API key. The key is stored on the volume. Alternatively, set the provider's usual variable on the pod, e.g. `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`.
 
 All enabled services are preconfigured as MCP servers, and OpenCode receives the same instructions as the plugin's skill (folders, which service for what), adapted for working on the pod. The agent also has a shell on the pod and works directly in `/workspace/projects`. You fetch results through the [file server](#5-exchange-files), and sessions persist on the volume under `/workspace/.sandburg/opencode`.
@@ -136,7 +146,7 @@ Notes:
 
 ## 5. Exchange files
 
-A small file server ([dufs](https://github.com/sigoden/dufs)) serves everything under `/workspace/projects` at `http://sandburg:8090`. Login: user `sandburg`, the password is the token.
+A small file server ([dufs](https://github.com/sigoden/dufs)) serves everything under `/workspace/projects` at `http://sandburg/files/`. Login: user `sandburg`, the password is the token.
 
 **With the plugin, Claude does this itself.** Given a request like "Design an enclosure for me and put the STL in my project folder", Claude models on the pod, exports to `/workspace/projects/…` and downloads the file with the `sandburg` command. It uploads local files beforehand. You can use the command yourself, too:
 
@@ -157,11 +167,11 @@ It reads address and token from `~/.config/sandburg/config`, which the plugin wr
 
 Also:
 
-- **In the browser:** `http://sandburg:8090` with a file list, drag-and-drop upload and folders as zip.
+- **In the browser:** `http://sandburg/files/` with a file list, drag-and-drop upload and folders as zip.
 - **As a network drive (WebDAV):**
-  - macOS: Finder → *Go* → *Connect to Server* → `http://sandburg:8090`
+  - macOS: Finder → *Go* → *Connect to Server* → `http://sandburg/files/`
   - Windows: Explorer → *Map network drive*
-  - Linux: `dav://sandburg:8090`
+  - Linux: `dav://sandburg/files/`
 
 | Folder on the Sandburg | Contents |
 |---|---|
@@ -200,16 +210,16 @@ Also:
 | `TERMINAL_USER` | `sandburg` | Login name for the web terminal (not a Linux user: the shell runs as root) |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |
 | `OPENCODE_CONFIG_FILE` | – | Only for `docker compose`: own OpenCode settings, e.g. `./opencode.jsonc` (see `opencode.jsonc.example`) |
-| `BIND_ADDR` | `127.0.0.1` | Listen address of all services. `docker compose` sets `0.0.0.0` and publishes the ports on the host. Leave it on a pod: ComfyUI has no authentication |
+| `BIND_ADDR` | `127.0.0.1` | Listen address of the reverse proxy (the services behind it always listen on `127.0.0.2`). `docker compose` sets `0.0.0.0` and publishes the proxy port on the host; ComfyUI then asks for the token. Leave it on a pod |
 
 ## Security
 
 - **Python execution:** Several services run arbitrary Python code (`execute_blender_code`, `execute_code` in FreeCAD, build123d), and OpenModelica's `run_script` can call shell commands via `system()`. Anyone who can reach the proxy and has the token effectively has a shell on the pod.
-- **The tailnet is the security boundary.** In userspace mode, Tailscale forwards all locally listening ports into the tailnet, including the internal bridges of Blender (9876) and FreeCAD (9875), which have no authentication of their own. The same goes for SPICEBridge's schematic viewer (`open_viewer`, port 8080 by default), which is protected by its own token. Restrict access to the pod to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls).
+- **The tailnet is the security boundary.** In userspace mode, Tailscale forwards every port listening on `127.0.0.1` into the tailnet. The web services therefore listen on `127.0.0.2` and are only reachable through the reverse proxy (ports 80, 443 and OpenCode's 4096). Still on `127.0.0.1`, and so reachable from the tailnet, are the internal bridges of Blender (9876) and FreeCAD (9875), which have no authentication of their own, and SPICEBridge's schematic viewer (`open_viewer`, port 8080 by default), which is protected by its own token. Restrict access to the pod to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls).
 - **OpenCode:** Whoever logs in to OpenCode has a shell on the pod through the agent, and the agent's shell can read the token and API keys from its environment. That is why OpenCode's password is the token itself: a second password would not protect anything more.
 - **Web terminal:** It is a root shell on the pod, protected only by HTTP basic auth. The password protects the entrance, not the secrets: the shell can read the token and API keys like any other process on the pod. The connection is plain HTTP, which is fine inside the tailnet (encrypted by WireGuard) but not on an intranet via `PUBLISH_ADDR`. That is why it is off by default and needs its own password of at least 12 characters.
 - **Browser and third-party websites:** Third-party pages may try to slip instructions to Claude (prompt injection), and the same session has tools that execute code. The pod is an isolated, disposable environment, but still: don't store important logins (Google, banking, company accounts) in the pod's browser.
-- **Don't expose ports in RunPod.** As an exception, without Tailscale: `BIND_ADDR=0.0.0.0`, expose only ports 9090 and 8090, and use a long `SANDBURG_TOKEN`. All other services then listen on all interfaces as well, so never expose 8188 (ComfyUI has no authentication), 6080, 4096 or 7681.
+- **Don't expose ports in RunPod.** As an exception, without Tailscale: `BIND_ADDR=0.0.0.0`, expose only port 80 (the reverse proxy), and use a long `SANDBURG_TOKEN`. The proxy then asks for the token on `/comfyui/` as well. The connection is plain HTTP, and the Blender and FreeCAD bridges (9876, 9875) must never be exposed.
 - **Token on your machine:** The plugin also stores the token in `~/.config/sandburg/config` (readable only by you) so the `sandburg` command can use it.
 
 ## Troubleshooting

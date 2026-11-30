@@ -3,7 +3,11 @@
 
 WORKSPACE="${WORKSPACE:-/workspace}"
 DISPLAY="${DISPLAY:-:99}"
-export WORKSPACE DISPLAY
+# Services behind the reverse proxy listen here. Tailscale's userspace mode
+# forwards tailnet connections to 127.0.0.1 only, so they are reachable from
+# outside solely through Caddy, which listens on BIND_ADDR.
+BACKEND_ADDR=127.0.0.2
+export WORKSPACE DISPLAY BACKEND_ADDR
 
 log() {
     printf '[%s] [%s] %s\n' "$(date +%H:%M:%S)" "${LOG_TAG:-sandburg}" "$*"
@@ -24,11 +28,12 @@ idle() {
     exec sleep infinity
 }
 
-# Waits until a TCP port is listening locally. $1=port, $2=timeout in seconds
+# Waits until a TCP port is listening locally. $1=port, $2=timeout in seconds,
+# $3=address (default 127.0.0.1; services behind the proxy use BACKEND_ADDR)
 wait_for_port() {
-    local port="$1" timeout="${2:-120}" i
+    local port="$1" timeout="${2:-120}" addr="${3:-127.0.0.1}" i
     for ((i = 0; i < timeout; i++)); do
-        if (exec 3<> "/dev/tcp/127.0.0.1/${port}") 2> /dev/null; then
+        if (exec 3<> "/dev/tcp/${addr}/${port}") 2> /dev/null; then
             return 0
         fi
         sleep 1
