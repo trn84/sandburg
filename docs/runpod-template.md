@@ -6,7 +6,7 @@ A workshop in the cloud for Claude Code: Blender, FreeCAD, KiCad, build123d, Ink
 
 Sandburg turns a RunPod GPU pod into a remote workshop for [Claude Code](https://claude.com/claude-code). The pod joins your Tailscale network, so no port is open to the internet. Your local Claude Code then works with the programs on the pod as if they were installed on your machine: it models parts in FreeCAD or build123d, renders scenes in Blender on the GPU, designs circuit boards in KiCad, simulates circuits and physical systems, and generates images with FLUX.2 [klein] in ComfyUI. The files it creates are downloaded to your machine on their own.
 
-Blender, FreeCAD and the browser run visibly on a virtual desktop, which you can watch and take over in your browser. Speech output in 10 languages with voice cloning and transcription (`ENABLE_VOICE=1`) and OpenCode, an agent in the browser for any LLM (`ENABLE_OPENCODE=1`), are optional, as is a password-protected web terminal with zsh (`ENABLE_TERMINAL=1`). A dashboard at `http://sandburg` links to all of it.
+Blender, FreeCAD and the browser run visibly on a virtual desktop, which you can watch and take over in your browser. Speech output in 10 languages with voice cloning and transcription (`ENABLE_VOICE=1`) and OpenCode, an agent in the browser for any LLM (`ENABLE_OPENCODE=1`), are optional, as is a web terminal with zsh (`ENABLE_TERMINAL=1`). A dashboard at `http://sandburg/` links to all of it; the web interfaces need no password, because your tailnet is the login.
 
 Source and full documentation: <https://github.com/trn84/sandburg>
 
@@ -79,7 +79,7 @@ Bugra Turan
 
 ## Version History
 
-* 2026-11
+* 0.1.0 (2026-11)
     * One reverse proxy (Caddy) for everything: a path per service (`/files/`, `/vnc/`, `/comfyui/`, `/terminal/`, `/<service>/mcp`), HTTPS with a Tailscale certificate, and `/health` showing which services are up. Needs plugin 0.3.0
     * The web interfaces need no passwords any more: the tailnet is the login, and the proxy blocks requests for foreign host names
     * Dashboard with a card per enabled service, optional web terminal (zsh with Powerlevel10k)
