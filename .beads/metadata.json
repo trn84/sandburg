@@ -1,7 +1,0 @@
-{
-  "database": "dolt",
-  "backend": "dolt",
-  "dolt_mode": "embedded",
-  "dolt_database": "sandburg",
-  "project_id": "2af3c985-8412-417b-9738-478fb6aaaa12"
-}
