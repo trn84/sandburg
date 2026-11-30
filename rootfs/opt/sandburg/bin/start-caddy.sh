@@ -57,13 +57,14 @@ fi
     echo "http://:80 {"
     echo "    bind ${BIND_ADDR}"
     if [ -n "${https_name}" ]; then
-        # Browsers opening a page (Sec-Fetch-Mode: navigate) move to HTTPS;
-        # the plugin, the sandburg command, WebDAV clients and curl don't send
-        # that header and stay on HTTP. 302, so turning HTTPS off later
-        # doesn't leave browsers stuck on a cached redirect.
+        # Browsers opening a page move to HTTPS: over plain HTTP they send
+        # Upgrade-Insecure-Requests: 1 with every page load (Sec-Fetch-* is only
+        # sent to secure origins). The plugin, the sandburg command, WebDAV
+        # clients and curl don't send it and stay on HTTP. 302, so turning HTTPS
+        # off later doesn't leave browsers stuck on a cached redirect.
         echo "    @browser {"
         echo "        method GET"
-        echo "        header Sec-Fetch-Mode navigate"
+        echo "        header Upgrade-Insecure-Requests 1"
         echo "    }"
         echo "    redir @browser https://${https_name}{uri} 302"
     fi
@@ -84,6 +85,22 @@ caddy fmt --overwrite "${config}" 2> /dev/null || true
 
 if [ -n "${https_name}" ]; then
     log "Listening on ${BIND_ADDR}:80 (HTTP) and ${BIND_ADDR}:443 (HTTPS: https://${https_name})"
+    # Caddy asks tailscaled for the certificate on the first TLS handshake. If
+    # tailscaled has none cached, Let's Encrypt takes ~40 s, so do that first
+    # handshake right away instead of making the first (redirected) browser wait.
+    target="${BIND_ADDR}"
+    [ "${target}" != 0.0.0.0 ] || target=127.0.0.1
+    # Detached twice, so supervisord adopts and reaps it once Caddy replaces this script
+    (
+        {
+            sleep 2
+            if curl -s -o /dev/null --max-time 180 --resolve "${https_name}:443:${target}" "https://${https_name}/_healthz"; then
+                log "HTTPS certificate ready"
+            else
+                log "WARNING: HTTPS warm-up request failed – see the Caddy log below"
+            fi
+        } &
+    )
     # Also in the container log, below the summary, which can't know the name
     log "HTTPS: https://${https_name}/" > /proc/1/fd/1 2> /dev/null || true
 else
