@@ -2,70 +2,70 @@
   "mcpServers": {
     "blender": {
       "type": "http",
-      "url": "http://sandburg:9090/blender/mcp",
+      "url": "http://sandburg/blender/mcp",
       "headers": {
         "Authorization": "Bearer ${SANDBURG_TOKEN}"
       }
     },
     "freecad": {
       "type": "http",
-      "url": "http://sandburg:9090/freecad/mcp",
+      "url": "http://sandburg/freecad/mcp",
       "headers": {
         "Authorization": "Bearer ${SANDBURG_TOKEN}"
       }
     },
     "kicad": {
       "type": "http",
-      "url": "http://sandburg:9090/kicad/mcp",
+      "url": "http://sandburg/kicad/mcp",
       "headers": {
         "Authorization": "Bearer ${SANDBURG_TOKEN}"
       }
     },
     "comfyui": {
       "type": "http",
-      "url": "http://sandburg:9090/comfyui/mcp",
+      "url": "http://sandburg/comfyui/mcp",
       "headers": {
         "Authorization": "Bearer ${SANDBURG_TOKEN}"
       }
     },
     "build123d": {
       "type": "http",
-      "url": "http://sandburg:9090/build123d/mcp",
+      "url": "http://sandburg/build123d/mcp",
       "headers": {
         "Authorization": "Bearer ${SANDBURG_TOKEN}"
       }
     },
     "inkscape": {
       "type": "http",
-      "url": "http://sandburg:9090/inkscape/mcp",
+      "url": "http://sandburg/inkscape/mcp",
       "headers": {
         "Authorization": "Bearer ${SANDBURG_TOKEN}"
       }
     },
     "openmodelica": {
       "type": "http",
-      "url": "http://sandburg:9090/openmodelica/mcp",
+      "url": "http://sandburg/openmodelica/mcp",
       "headers": {
         "Authorization": "Bearer ${SANDBURG_TOKEN}"
       }
     },
     "ngspice": {
       "type": "http",
-      "url": "http://sandburg:9090/ngspice/mcp",
+      "url": "http://sandburg/ngspice/mcp",
       "headers": {
         "Authorization": "Bearer ${SANDBURG_TOKEN}"
       }
     },
     "browser": {
       "type": "http",
-      "url": "http://sandburg:9090/browser/mcp",
+      "url": "http://sandburg/browser/mcp",
       "headers": {
         "Authorization": "Bearer ${SANDBURG_TOKEN}"
       }
     },
     "voice": {
       "type": "http",
-      "url": "http://sandburg:9090/voice/mcp",
+      "url": "http://sandburg/voice/mcp",
       "headers": {
         "Authorization": "Bearer ${SANDBURG_TOKEN}"
       }

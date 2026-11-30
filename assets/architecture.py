@@ -49,12 +49,12 @@ SERVICES = [
 
 PORTS = [
     # y center, port, name, detail, protocol, optional
-    (509, ":8090", "dufs file server", "/workspace/projects over HTTP and WebDAV, on the volume", "HTTP", False),
-    (569, ":80", "Mafl dashboard", "landing page with a card per enabled service", "HTTP", False),
-    (629, ":6080", "noVNC desktop", "watch Blender, FreeCAD and the browser, step in", "VNC", False),
-    (689, ":8188", "ComfyUI web UI", "build and run workflows by hand", "HTTP", False),
+    (509, "/files/", "dufs file server", "/workspace/projects over HTTP and WebDAV, on the volume", "HTTP", False),
+    (569, "/", "Mafl dashboard", "landing page with a card per enabled service", "HTTP", False),
+    (629, "/vnc/", "noVNC desktop", "watch Blender, FreeCAD and the browser, step in", "VNC", False),
+    (689, "/comfyui/", "ComfyUI web UI", "build and run workflows by hand", "HTTP", False),
     (749, ":4096", "OpenCode web UI", "agent on the pod for any LLM, with all MCP servers", "HTTP", True),
-    (809, ":7681", "ttyd web terminal", "zsh as root on the pod, off by default", "HTTP", True),
+    (809, "/terminal/", "ttyd web terminal", "zsh as root on the pod, off by default", "HTTP", True),
 ]
 
 
@@ -89,13 +89,13 @@ def build(t):
     o.append("<title id=\"title\">Sandburg architecture</title>")
     o.append(
         '<desc id="desc">Claude Code with the sandburg plugin on your machine connects through '
-        "Tailscale to the GPU pod. There, mcp-proxy on port 9090 routes /service/mcp with a bearer "
-        "token to the MCP servers for Blender, FreeCAD, build123d, KiCad, ngspice, OpenModelica, "
-        "Inkscape, ComfyUI, the browser and voice. The tailnet also reaches the file server on "
-        "port 8090, the dashboard on 80, the noVNC desktop on 6080, the ComfyUI web UI on 8188 "
-        "and, optionally, the OpenCode web UI on 4096, an agent on the pod for any LLM that uses "
-        "the same MCP servers, and a web terminal on 7681. They sit behind a Caddy gate and need no "
-        "password.</desc>"
+        "Tailscale to the GPU pod. There, a reverse proxy on port 80 passes /service/mcp to "
+        "mcp-proxy, which routes it with a bearer token to the MCP servers for Blender, FreeCAD, "
+        "build123d, KiCad, ngspice, OpenModelica, Inkscape, ComfyUI, the browser and voice. The "
+        "same proxy serves the file server at /files/, the dashboard at /, the noVNC desktop at "
+        "/vnc/, the ComfyUI web UI at /comfyui/ and, optionally, the OpenCode web UI on port 4096, "
+        "an agent on the pod for any LLM that uses the same MCP servers, and a web terminal at "
+        "/terminal/. The web interfaces need no password.</desc>"
     )
     o.append("<defs>")
     for name, color in (("a-teal", t["teal"]), ("a-muted", t["muted"])):
@@ -152,7 +152,7 @@ def build(t):
     # mcp-proxy
     o.append(rect(450, 84, 706, 56, t["orange_tint"], t["orange"], rx=10))
     o.append(text(470, 110, "mcp-proxy", 17, t["text"], 700))
-    o.append(text(560, 110, ":9090", 15, t["orange"], 700, MONO))
+    o.append(text(560, 110, "behind Caddy :80", 15, t["orange"], 700, MONO))
     o.append(text(470, 129, "one HTTP endpoint with a bearer token, /<service>/mcp → stdio MCP server",
                   12.5, t["muted"]))
 
@@ -186,16 +186,16 @@ def build(t):
     o.append(text(lx + 26, ly, "off by default", 12, t["muted"]))
 
     # Ports
-    o.append(text(450, 474, "ALSO IN THE TAILNET", 11, t["muted"], 700, extra=' letter-spacing="1.5"'))
-    o.append(text(1156, 474, "behind a Caddy gate, no password", 12,
+    o.append(text(450, 474, "ALSO THROUGH THE REVERSE PROXY", 11, t["muted"], 700, extra=' letter-spacing="1.5"'))
+    o.append(text(1156, 474, "no password: the tailnet is the login", 12,
                   t["muted"], anchor="end"))
     for yc, port, name, detail, _, optional in PORTS:
         dash = (f' stroke="{t["muted"]}" stroke-width="1.2" stroke-dasharray="5 4"'
                 if optional else "")
         o.append(rect(450, yc - 25, 706, 50, t["teal_tint"], rx=10, extra=dash))
         o.append(text(470, yc + 5, port, 15, t["teal"], 700, MONO))
-        o.append(text(536, yc + 5, name, 15, t["text"], 700))
-        o.append(text(716, yc + 5, detail, 12.5, t["muted"]))
+        o.append(text(580, yc + 5, name, 15, t["text"], 700))
+        o.append(text(760, yc + 5, detail, 12.5, t["muted"]))
 
     # Connections across the tailnet
     o.append(arrow(304, 112, 450, t["teal"], "a-teal", "MCP", t))

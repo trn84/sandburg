@@ -12,9 +12,18 @@ mkdir -p /var/run/tailscale
 # logs out when the container stops, so the pod disappears from the tailnet at
 # once instead of 30–60 minutes later. The name (TS_HOSTNAME) stays the same.
 
+# --statedir only holds files such as the HTTPS certificate for the pod's
+# .ts.net name (the node state stays in memory). On the volume, a restarted pod
+# reuses the certificate instead of requesting a new one each time, which would
+# soon hit Let's Encrypt's limit of 5 identical certificates per week.
+statedir="${WORKSPACE}/.sandburg/tailscale"
+mkdir -p "${statedir}"
+chmod 700 "${statedir}"
+
 # Userspace networking: needs no /dev/net/tun (RunPod and similar clouds usually
-# don't have it). Incoming tailnet connections are forwarded to 127.0.0.1:<port>.
-tailscaled --tun=userspace-networking --state=mem: --socket="${sock}" &
+# don't have it). Incoming tailnet connections are forwarded to 127.0.0.1:<port>;
+# the services behind the reverse proxy listen on 127.0.0.2 and are not.
+tailscaled --tun=userspace-networking --state=mem: --statedir="${statedir}" --socket="${sock}" &
 ts_pid=$!
 
 # On stop: log out first (removes the ephemeral node at once), then stop

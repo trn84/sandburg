@@ -11,7 +11,7 @@ Reach the Sandburg without a Tailscale account, through a WireGuard network you 
 - Options:
   - [Headscale](https://github.com/juanfont/headscale) as a self-hosted Tailscale control server. This needs the least change: `tailscale up --login-server=<url>`, e.g. via a new `TS_LOGIN_SERVER` variable. Keeps MagicDNS, ACLs and ephemeral nodes.
   - Plain WireGuard with [wireproxy](https://github.com/pufferffish/wireproxy): a userspace WireGuard client that can publish selected local ports into the WireGuard network (`[TCPServerTunnel]`). New variables such as `WG_PRIVATE_KEY`, `WG_ADDRESS`, `WG_PEER_PUBLIC_KEY`, `WG_ENDPOINT`.
-- **Plus for security:** with wireproxy only explicitly listed ports (9090, 8090, optionally 6080 and 8188) are reachable. Tailscale in userspace mode forwards every local port, including the unauthenticated Blender (9876) and FreeCAD (9875) bridges (see *Security* in the README).
+- **Plus for security:** with wireproxy only explicitly listed ports (80 and 443 for the reverse proxy, 4096 for OpenCode) are reachable. Tailscale in userspace mode forwards every port on `127.0.0.1`; the web services already moved to `127.0.0.2` behind the proxy, but the unauthenticated Blender (9876) and FreeCAD (9875) bridges are still forwarded (see *Security* in the README).
 - Document the hub setup (VPS, `wg0.conf`, keys) and the client side. The plugin's `host` then becomes the WireGuard IP of the pod.
 - `start-tailscale.sh` and `start-wireguard.sh` should exclude each other; pick one via e.g. `NETWORK=tailscale|headscale|wireguard|none`.
 
@@ -22,7 +22,7 @@ OpenCode already runs on the pod as a web UI (`ENABLE_OPENCODE=1`, see the READM
 - **Test with real models:** which models (via OpenRouter, local) cope with the Blender/FreeCAD/KiCad tools, whether tool results with images reach the model, and whether long tool calls (renders, 15–30 minutes) run through with the configured timeouts.
 - **Ollama on your own machine:** in userspace mode, Tailscale does not route the pod's outgoing connections into the tailnet. `tailscaled --outbound-http-proxy-listen=127.0.0.1:1055` plus `HTTP_PROXY` for OpenCode (with `NO_PROXY=127.0.0.1,localhost` for the MCP proxy) should make a local Ollama reachable through its 100.x IP. Check whether Bun's fetch honors `HTTP_PROXY`, and whether internet traffic still goes out directly through the proxy.
 - **An LLM on the pod's GPU** (vLLM or Ollama as an optional service, `ENABLE_LLM=1`), preconfigured as a provider in OpenCode, so the whole setup works without any cloud LLM. GPU memory has to be shared with ComfyUI, Blender and Voice.
-- **OpenCode locally as a client** (like the Claude Code plugin): generate an `opencode.json` with `"type": "remote"` entries for `http://sandburg:9090/<service>/mcp` and `{env:SANDBURG_TOKEN}`, plus `sandburg get/put` for files, and the skill as `AGENTS.md`.
+- **OpenCode locally as a client** (like the Claude Code plugin): generate an `opencode.json` with `"type": "remote"` entries for `http://sandburg/<service>/mcp` and `{env:SANDBURG_TOKEN}`, plus `sandburg get/put` for files, and the skill as `AGENTS.md`.
 - **Keep the instructions in one place:** `rootfs/opt/sandburg/opencode/AGENTS.md` duplicates most of `plugin/skills/sandburg/SKILL.md`. Generate both from shared parts.
 
 ## More cloud providers than RunPod

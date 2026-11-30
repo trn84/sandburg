@@ -8,6 +8,8 @@ source /opt/sandburg/bin/common.sh
 
 projects="${WORKSPACE}/projects"
 mkdir -p /var/log/sandburg /run/sandburg "${WORKSPACE}/.sandburg"
+# HTTPS certificate state of the previous boot (start-caddy.sh)
+rm -f /run/sandburg/https-ready /run/sandburg/https-failed /run/sandburg/https-deferred
 for d in blender freecad kicad build123d inkscape openmodelica ngspice browser audio; do
     mkdir -p "${projects}/${d}"
 done
@@ -46,25 +48,30 @@ fi
 export SANDBURG_TOKEN
 
 # --- Web terminal ------------------------------------------------------------
-# Decided once here for everything that follows (start script, gate, dashboard,
-# summary). Only exactly "1" turns it on, because enabled() treats unset as on
-# and the terminal must default to off.
+# Decided once here for everything that follows (start script, proxy routes,
+# dashboard, summary). Only exactly "1" turns it on, because enabled() treats
+# unset as on and the terminal must default to off.
 [ "${ENABLE_TERMINAL:-0}" = 1 ] || ENABLE_TERMINAL=0
 export ENABLE_TERMINAL
 
 # --- OpenCode: internal password -------------------------------------------
-# OpenCode can't run without one. Only OpenCode and the gate know it; the gate
-# sends it along, so nobody has to type it (see start-opencode.sh).
+# OpenCode can't run without one. Only OpenCode and the reverse proxy know it;
+# the proxy sends it along, so nobody has to type it (see start-opencode.sh).
 if enabled ENABLE_OPENCODE; then
     (umask 077 && openssl rand -hex 24 > /run/sandburg/opencode-password)
 fi
 
 # --- Settings that no longer exist -------------------------------------------
-# The web interfaces lost their passwords (they are behind the gate, see
-# common.sh), and docker compose only publishes on 127.0.0.1.
-for name in VNC_PASSWORD TERMINAL_PASSWORD TERMINAL_USER PUBLISH_ADDR DASHBOARD_HOST; do
+# The web interfaces lost their passwords (they are behind the reverse proxy,
+# see common.sh), docker compose only publishes on 127.0.0.1, and the dashboard
+# links are relative paths.
+for name in VNC_PASSWORD TERMINAL_PASSWORD TERMINAL_USER PUBLISH_ADDR DASHBOARD_HOST DASHBOARD_PORT; do
     if [ -n "${!name:-}" ]; then
-        log "NOTE: ${name} is no longer used and is ignored"
+        if [ "${name}" = DASHBOARD_PORT ]; then
+            log "NOTE: DASHBOARD_PORT is no longer used and is ignored – the reverse proxy's port is PROXY_PORT"
+        else
+            log "NOTE: ${name} is no longer used and is ignored"
+        fi
     fi
 done
 
@@ -117,18 +124,21 @@ done
 jq "${filter}" /opt/sandburg/mcp-proxy.template.json > /run/sandburg/mcp-proxy.json
 mcp-proxy -config /run/sandburg/mcp-proxy.json -check-config
 
-# --- Address of the web interfaces (dashboard links, summary) ---------------
-# The tailnet name with Tailscale, otherwise localhost: a local container,
-# whose ports docker compose publishes on the same numbers.
+# --- Address of the Sandburg (dashboard, summary) ----------------------------
+# The tailnet name with Tailscale, otherwise localhost and the port docker
+# compose publishes the reverse proxy on. OpenCode has a port of its own.
 if [ -n "${TS_AUTHKEY:-}" ]; then
-    web_host="${TS_HOSTNAME:-sandburg}"
+    web_name="${TS_HOSTNAME:-sandburg}"
+    web_host="${web_name}"
 else
-    web_host=localhost
+    web_name=localhost
+    web_host="localhost:${PROXY_PORT:-8080}"
 fi
 
 # --- Dashboard config: cards only for enabled services -----------------------
 # Each card in the template names its ENABLE_* variable in "flag" (no flag =
-# always shown). Disabled cards are dropped, then ${HOST} is filled in.
+# always shown). Disabled cards are dropped, then ${HOST} is filled in. The
+# links themselves are paths on the reverse proxy.
 if enabled ENABLE_DASHBOARD; then
     mafl_template=/opt/sandburg/mafl/config.template.json
     off='[]'
@@ -156,18 +166,175 @@ is_loopback() {
     esac
 }
 if ! is_loopback "${BIND_ADDR}"; then
-    log "WARNING: BIND_ADDR=${BIND_ADDR}: MCP and the gate in front of the web interfaces, which have no passwords, listen beyond localhost. Only meant for docker compose, which publishes the ports on the host's 127.0.0.1; on a pod leave BIND_ADDR at 127.0.0.1 and never expose ports."
+    log "WARNING: BIND_ADDR=${BIND_ADDR}: the reverse proxy, in front of web interfaces without passwords, listens beyond localhost (the services behind it stay on ${BACKEND_ADDR}). Only meant for docker compose, which publishes the proxy port on the host's 127.0.0.1; on a pod leave BIND_ADDR at 127.0.0.1 and never expose ports."
 fi
+
+# --- Reverse proxy routes ----------------------------------------------------
+# Caddy is the only entry point; the services listen on BACKEND_ADDR. One row
+# per web service: name|backend port|ENABLE_* flag (empty = always)|mode|port|program
+# (program = its supervisord program, for /health)
+#   keep:  the app knows its prefix (/name/) and gets the full path
+#   strip: Caddy removes the prefix before passing the request on
+#   port:  the app can't run under a prefix; Caddy serves it on its own port
+#          and /name/ redirects there
+# start-caddy.sh wraps the generated routes in the HTTP (and HTTPS) site.
+web_routes=(
+    "files|8090||keep||files"
+    "vnc|6080||strip||novnc"
+    "comfyui|8188|ENABLE_COMFYUI|strip||comfyui"
+    "opencode|4097|ENABLE_OPENCODE|port|4096|opencode"
+    "terminal|7681|ENABLE_TERMINAL|keep||terminal"
+)
+routes=/run/sandburg/caddy-routes.caddy
+ports=/run/sandburg/caddy-ports.caddy
+gate=/run/sandburg/caddy-gate.caddy
+
+# The gate, imported first into every site: only requests addressed to the
+# Sandburg itself get through, i.e. the tailnet name (also as sandburg-1 and
+# with the MagicDNS suffix, which the HTTPS name has), an IP address or
+# localhost. A web page that points its own domain at the Sandburg (DNS
+# rebinding) sends its own name and gets 403, so the web interfaces can do
+# without passwords. Its own route block, so it runs before the routes.
+ts_name="${TS_HOSTNAME:-sandburg}"
+if [[ ! "${ts_name}" =~ ^[A-Za-z0-9-]+$ ]]; then
+    log "ERROR: TS_HOSTNAME=${ts_name} is not a plain host name"
+    exit 1
+fi
+hosts="${ts_name}(-[0-9]+)?(\\.[a-z0-9-]+\\.ts\\.net)?|localhost|[0-9.]+|\\[?[0-9a-f:]+\\]?"
+cat > "${gate}" << EOF
+# Generated by entrypoint.sh: refuse foreign host names (DNS rebinding)
+@foreign not vars_regexp {http.request.host} "^(?i)(${hosts})\$"
+route @foreign {
+	respond "Forbidden: unknown host name" 403
+}
+EOF
+
+mcp_paths="/_healthz /_readyz"
+for name in $(jq -r '.mcpServers | keys[]' /run/sandburg/mcp-proxy.json); do
+    mcp_paths+=" /${name}/mcp /${name}/mcp/*"
+done
+path_list="Sandburg – available paths:"$'\n'
+# umask: the ports file holds OpenCode's internal password
+(umask 077 && echo "# Generated by entrypoint.sh: sites on ports of their own" > "${ports}.new")
+{
+    echo "# Generated by entrypoint.sh"
+    echo "route {"
+    # Which services are up (sandburg-health); first, so it exists with or
+    # without the dashboard
+    echo "    handle /health {"
+    echo "        reverse_proxy ${BACKEND_ADDR}:9100"
+    echo "    }"
+    echo "    @mcp path ${mcp_paths}"
+    echo "    handle @mcp {"
+    echo "        reverse_proxy ${BACKEND_ADDR}:9090 {"
+    echo "            flush_interval -1"
+    echo "        }"
+    echo "    }"
+    for row in "${web_routes[@]}"; do
+        IFS='|' read -r name port flag mode public _ <<< "${row}"
+        if [ -n "${flag}" ] && ! enabled "${flag}"; then
+            continue
+        fi
+        case "${mode}" in
+            keep)
+                echo "    redir /${name} /${name}/"
+                echo "    handle /${name}/* {"
+                ;;
+            strip)
+                echo "    redir /${name} /${name}/"
+                if [ "${name}" = vnc ]; then
+                    # noVNC takes its websocket path relative to the host root
+                    echo "    redir /vnc/ /vnc/vnc.html?path=vnc/websockify&autoconnect=1&resize=remote"
+                fi
+                echo "    handle_path /${name}/* {"
+                ;;
+            port)
+                echo "    redir /${name}* http://{host}:${public}/"
+                path_list+="  http://<host>:${public}/ (${name})"$'\n'
+                {
+                    echo "http://:${public} {"
+                    echo "    bind ${BIND_ADDR}"
+                    echo "    import ${gate}"
+                    echo "    encode zstd gzip"
+                    if [ "${name}" = opencode ]; then
+                        # OpenCode always wants its password (see
+                        # start-opencode.sh), so the proxy sends it along. It
+                        # reads an auth_token query parameter before the
+                        # header, so a stale one stored in the browser is dropped.
+                        basic="$(printf 'opencode:%s' "$(< /run/sandburg/opencode-password)" | base64 -w0)"
+                        echo "    uri query -auth_token"
+                        echo "    reverse_proxy ${BACKEND_ADDR}:${port} {"
+                        echo "        header_up Authorization \"Basic ${basic}\""
+                        echo "    }"
+                    else
+                        echo "    reverse_proxy ${BACKEND_ADDR}:${port}"
+                    fi
+                    echo "}"
+                } >> "${ports}.new"
+                continue
+                ;;
+        esac
+        # Compress text responses (Caddy picks the types): ComfyUI's frontend
+        # alone is ~20 MB of JavaScript. Not on the MCP route, where it would
+        # buffer streamed responses.
+        echo "        encode zstd gzip"
+        echo "        reverse_proxy ${BACKEND_ADDR}:${port}"
+        echo "    }"
+        path_list+="  /${name}/"$'\n'
+    done
+    path_list+="  /<service>/mcp (MCP, bearer token)"$'\n'"  /health (which services are up)"
+    if enabled ENABLE_DASHBOARD; then
+        echo "    handle {"
+        echo "        encode zstd gzip"
+        echo "        reverse_proxy ${BACKEND_ADDR}:3000"
+        echo "    }"
+    else
+        echo "    handle / {"
+        printf '        respond `%s` 200\n' "${path_list}"
+        echo "    }"
+        echo "    handle {"
+        echo "        respond \"Not found\" 404"
+        echo "    }"
+    fi
+    echo "}"
+} > "${routes}"
+mv "${ports}.new" "${ports}"
+caddy fmt --overwrite "${routes}" 2> /dev/null || true
+caddy fmt --overwrite "${ports}" 2> /dev/null || true
+# Check the generated routes now, so a broken config stops the start with a
+# clear message instead of a Caddy restart loop
+printf '{\n    admin off\n}\n:80 {\n    import %s\n    import %s\n}\nimport %s\n' "${gate}" "${routes}" "${ports}" > /run/sandburg/caddy-check.caddy
+caddy validate --adapter caddyfile --config /run/sandburg/caddy-check.caddy > /dev/null 2>&1 || {
+    caddy validate --adapter caddyfile --config /run/sandburg/caddy-check.caddy
+    log "ERROR: generated proxy routes are invalid (${routes})"
+    exit 1
+}
+
+# --- Service list for /health ------------------------------------------------
+# The web services from the route table plus the dashboard, the MCP proxy and
+# the Blender/FreeCAD bridges, each with the effective on/off decision made
+# above. sandburg-health reads it; it holds no secrets.
+svc() { # name program addr port flag [readyz]
+    local on=true
+    if [ -n "$5" ] && ! enabled "$5"; then
+        on=false
+    fi
+    jq -cn --arg n "$1" --arg p "$2" --arg a "$3" --argjson port "$4" --argjson on "${on}" \
+        --argjson readyz "${6:-false}" '{name: $n, program: $p, addr: $a, port: $port, enabled: $on, readyz: $readyz}'
+}
+{
+    for row in "${web_routes[@]}"; do
+        IFS='|' read -r name port flag _ _ program <<< "${row}"
+        svc "${name}" "${program}" "${BACKEND_ADDR}" "${port}" "${flag}"
+    done
+    svc dashboard mafl "${BACKEND_ADDR}" 3000 ENABLE_DASHBOARD
+    svc mcp mcp-proxy "${BACKEND_ADDR}" 9090 "" true
+    svc blender blender 127.0.0.1 9876 ENABLE_BLENDER
+    svc freecad freecad 127.0.0.1 9875 ENABLE_FREECAD
+} | jq -s '.' > /run/sandburg/services.json
 
 # --- Summary in the container log --------------------------------------------
 host="${web_host}"
-# Without Tailscale, docker compose publishes the dashboard on DASHBOARD_PORT
-# instead of 80 (see docker-compose.yml).
-if [ -n "${TS_AUTHKEY:-}" ]; then
-    dashboard_url="http://${host}"
-else
-    dashboard_url="http://${host}:${DASHBOARD_PORT:-8080}"
-fi
 servers="$(jq -r '.mcpServers | to_entries[] | select(.value.command != "/usr/local/bin/sandburg-disabled-mcp") | .key' /run/sandburg/mcp-proxy.json | sort | tr '\n' ' ')"
 {
     echo "=================================================================="
@@ -186,19 +353,30 @@ servers="$(jq -r '.mcpServers | to_entries[] | select(.value.command != "/usr/lo
     echo "   claude plugin marketplace add trn84/sandburg"
     echo "   claude plugin install sandburg@sandburg"
     echo
-    if enabled ENABLE_DASHBOARD; then
-        echo " Dashboard (all services): ${dashboard_url}"
+    echo " Everything goes through the reverse proxy (Caddy); the services behind"
+    echo " it listen on ${BACKEND_ADDR} only. The web interfaces have no passwords:"
+    echo " the tailnet is the login (for a local container: being on this machine)."
+    if [ -n "${TS_AUTHKEY:-}" ]; then
+        echo " HTTPS: https://${host}.<tailnet>.ts.net when the tailnet has HTTPS"
+        echo "   certificates enabled (see /var/log/sandburg/caddy.log)"
     fi
-    echo " Files (browser/WebDAV): http://${host}:8090"
-    echo " Desktop (noVNC): http://${host}:6080/vnc.html"
+    if enabled ENABLE_DASHBOARD; then
+        echo " Dashboard (all services): http://${host}/"
+    else
+        echo " Path list: http://${host}/"
+    fi
+    echo " MCP: http://${host}/<service>/mcp  bearer token"
+    echo " Health (which services are up): http://${host}/health"
+    echo " Files (browser/WebDAV): http://${host}/files/"
+    echo " Desktop (noVNC): http://${host}/vnc/"
     if enabled ENABLE_COMFYUI; then
-        echo " ComfyUI web UI: http://${host}:8188"
+        echo " ComfyUI web UI: http://${host}/comfyui/"
     fi
     if enabled ENABLE_OPENCODE; then
-        echo " OpenCode (agent in the browser): http://${host}:4096"
+        echo " OpenCode (agent in the browser): http://${web_name}:4096/"
     fi
     if enabled ENABLE_TERMINAL; then
-        echo " Web terminal (zsh, root): http://${host}:7681"
+        echo " Web terminal (zsh, root): http://${host}/terminal/"
     fi
     if enabled ENABLE_VOICE; then
         echo " Voice: set up on first start (log: /var/log/sandburg/voice-setup.log)"

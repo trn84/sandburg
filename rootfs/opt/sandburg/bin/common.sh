@@ -3,23 +3,20 @@
 
 WORKSPACE="${WORKSPACE:-/workspace}"
 DISPLAY="${DISPLAY:-:99}"
-export WORKSPACE DISPLAY
+# Services behind the reverse proxy listen here. Tailscale's userspace mode
+# forwards tailnet connections to 127.0.0.1 only, and docker compose only
+# publishes the proxy, so they are reachable from outside solely through Caddy,
+# which listens on BIND_ADDR. The web interfaces (dashboard, files, noVNC,
+# ComfyUI, OpenCode, terminal) have no password of their own: the tailnet is
+# the login, or being on the same machine for a local container. Caddy only
+# passes requests addressed to the Sandburg itself, which blocks DNS rebinding
+# (the gate in entrypoint.sh). MCP keeps the bearer token.
+BACKEND_ADDR=127.0.0.2
+export WORKSPACE DISPLAY BACKEND_ADDR
 
 log() {
     printf '[%s] [%s] %s\n' "$(date +%H:%M:%S)" "${LOG_TAG:-sandburg}" "$*"
 }
-
-# --- Web interfaces behind a gate ------------------------------------------
-# The web interfaces (dashboard, noVNC, ComfyUI, OpenCode, terminal) have no
-# password of their own. They listen on 127.0.0.2, which Tailscale's userspace
-# mode does not forward into the tailnet (it forwards 127.0.0.1) and docker
-# compose does not publish. Caddy (start-caddy.sh) takes their usual ports on
-# BIND_ADDR and only passes requests addressed to the Sandburg itself, which
-# blocks DNS rebinding. So the login is the tailnet, or being on the same
-# machine for a local container. MCP (9090) and the file server (8090) keep
-# the token.
-WEB_ADDR=127.0.0.2
-export WEB_ADDR
 
 # true if the variable is 1/true/yes/on (unset = on)
 enabled() {
@@ -37,7 +34,7 @@ idle() {
 }
 
 # Waits until a TCP port is listening locally. $1=port, $2=timeout in seconds,
-# $3=address (default 127.0.0.1)
+# $3=address (default 127.0.0.1; services behind the proxy use BACKEND_ADDR)
 wait_for_port() {
     local port="$1" timeout="${2:-120}" addr="${3:-127.0.0.1}" i
     for ((i = 0; i < timeout; i++)); do

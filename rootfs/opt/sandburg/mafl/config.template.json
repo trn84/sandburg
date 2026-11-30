@@ -7,41 +7,47 @@
       {
         "title": "Files",
         "description": "File server and WebDAV for /workspace/projects",
-        "link": "http://${HOST}:8090",
+        "link": "/files/",
         "icon": { "name": "mdi:folder-network", "wrap": true }
       },
       {
         "title": "Desktop",
         "description": "Blender, FreeCAD and the browser via noVNC",
-        "link": "http://${HOST}:6080/vnc.html",
+        "link": "/vnc/",
         "icon": { "name": "mdi:monitor", "wrap": true }
       },
       {
         "flag": "ENABLE_COMFYUI",
         "title": "ComfyUI",
         "description": "Image generation web UI",
-        "link": "http://${HOST}:8188",
+        "link": "/comfyui/",
         "icon": { "name": "selfhst:comfyui" }
       },
       {
         "flag": "ENABLE_OPENCODE",
         "title": "OpenCode",
-        "description": "Coding agent in the browser, any LLM",
-        "link": "http://${HOST}:4096",
+        "description": "Coding agent in the browser, any LLM (port 4096)",
+        "link": "/opencode/",
         "icon": { "name": "simple-icons:opencode", "wrap": true }
       },
       {
         "flag": "ENABLE_TERMINAL",
         "title": "Terminal",
         "description": "zsh on the pod, as root",
-        "link": "http://${HOST}:7681",
+        "link": "/terminal/",
         "icon": { "name": "mdi:console", "wrap": true }
+      },
+      {
+        "title": "Status",
+        "description": "Which services are up, starting or off (JSON)",
+        "link": "/health",
+        "icon": { "name": "mdi:heart-pulse", "wrap": true }
       }
     ],
     "MCP services": [
       {
         "title": "MCP proxy",
-        "description": "http://${HOST}:9090, bearer token required",
+        "description": "http://${HOST}/<service>/mcp, bearer token required",
         "icon": { "name": "simple-icons:modelcontextprotocol", "wrap": true }
       },
       {

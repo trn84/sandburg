@@ -46,12 +46,15 @@ From any device in your tailnet you can also open the following. The web interfa
 
 | What | Address | Login |
 |---|---|---|
-| Dashboard with links to everything below | `http://sandburg` | – |
-| Desktop with Blender, FreeCAD and the browser | `http://sandburg:6080/vnc.html` | – |
-| Files | `http://sandburg:8090` | – |
-| ComfyUI | `http://sandburg:8188` | – |
-| OpenCode (with `ENABLE_OPENCODE=1`) | `http://sandburg:4096` | – |
-| Web terminal (with `ENABLE_TERMINAL=1`) | `http://sandburg:7681` | – |
+| Dashboard with links to everything below | `http://sandburg/` | – |
+| Desktop with Blender, FreeCAD and the browser | `http://sandburg/vnc/` | – |
+| Files | `http://sandburg/files/` | – |
+| ComfyUI | `http://sandburg/comfyui/` | – |
+| OpenCode (with `ENABLE_OPENCODE=1`) | `http://sandburg:4096/` | – |
+| Web terminal (with `ENABLE_TERMINAL=1`) | `http://sandburg/terminal/` | – |
+| Which services are up (JSON) | `http://sandburg/health` | – |
+
+Everything goes through one reverse proxy on the pod. With HTTPS certificates enabled in your tailnet, the same paths also work at `https://sandburg.<your-tailnet>.ts.net/`.
 
 **Security:** your tailnet is the boundary. Anyone in it can open the web interfaces, including the web terminal, and anyone with the token can use the MCP servers, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls). Don't expose ports in RunPod: the web interfaces have no passwords.
 
@@ -77,10 +80,11 @@ Bugra Turan
 ## Version History
 
 * 2026-11
-    * The web interfaces need no passwords any more: the tailnet is the login, and a gate (Caddy) blocks requests for foreign host names
-    * Dashboard on port 80 with a card per enabled service, optional web terminal (zsh with Powerlevel10k) on 7681
+    * One reverse proxy (Caddy) for everything: a path per service (`/files/`, `/vnc/`, `/comfyui/`, `/terminal/`, `/<service>/mcp`), HTTPS with a Tailscale certificate, and `/health` showing which services are up. Needs plugin 0.3.0
+    * The web interfaces need no passwords any more: the tailnet is the login, and the proxy blocks requests for foreign host names
+    * Dashboard with a card per enabled service, optional web terminal (zsh with Powerlevel10k)
     * ComfyUI comes with FLUX.2 [klein] 4B instead of the optional Hunyuan3D image-to-3D model
-    * Far fewer settings; OpenCode uses the Sandburg token as its password
+    * Far fewer settings
     * Speech output with Qwen3-TTS instead of Kokoro: German and 9 more languages, voices from a description, voice cloning
 * 2026-10
     * Initial release

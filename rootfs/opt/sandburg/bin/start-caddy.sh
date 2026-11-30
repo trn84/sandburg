@@ -1,79 +1,155 @@
 #!/usr/bin/env bash
-# Gate for the web interfaces (see common.sh): Caddy listens on their usual
-# ports on BIND_ADDR (127.0.0.1 on a pod, which Tailscale forwards into the
-# tailnet; 0.0.0.0 under docker compose, which publishes them on the host's
-# 127.0.0.1) and passes requests to the interfaces on WEB_ADDR (127.0.0.2).
-# Only requests addressed to the Sandburg itself get through: the tailnet name
-# (also as sandburg-1 and with the MagicDNS suffix), an IP address or
-# localhost. A web page that points its own domain at the Sandburg (DNS
-# rebinding) sends its own name and gets 403, so the interfaces can do without
-# passwords.
+# Reverse proxy (Caddy): the single entry point for all web services, which
+# have no passwords of their own (see common.sh). The routes and the gate
+# against foreign host names come from entrypoint.sh
+# (/run/sandburg/caddy-routes.caddy, caddy-gate.caddy); this script
+# wraps them in an HTTP site and, once tailscaled has a certificate for the
+# pod's .ts.net name, an HTTPS site plus a redirect for browsers.
 set -euo pipefail
 LOG_TAG=caddy
 # shellcheck source=common.sh
 source /opt/sandburg/bin/common.sh
 
-name="${TS_HOSTNAME:-sandburg}"
-if [[ ! "${name}" =~ ^[A-Za-z0-9-]+$ ]]; then
-    log "ERROR: TS_HOSTNAME=${name} is not a plain host name"
-    exit 1
-fi
-hosts="${name}(-[0-9]+)?(\\.[a-z0-9-]+\\.ts\\.net)?|localhost|[0-9.]+|\\[?[0-9a-f:]+\\]?"
+sock=/var/run/tailscale/tailscaled.sock
+# Per boot (entrypoint.sh removes them): certificate obtained / refused /
+# Caddy started without HTTPS and waits for it
+ready=/run/sandburg/https-ready
+failed=/run/sandburg/https-failed
+deferred=/run/sandburg/https-deferred
 
-# port:flag – no flag = always on. Must match the interfaces that listen on
-# WEB_ADDR (start-mafl.sh, start-files.sh, start-novnc.sh, start-comfyui.sh,
-# start-opencode.sh, start-terminal.sh).
-sites=""
-for entry in 80:ENABLE_DASHBOARD 8090: 6080: 8188:ENABLE_COMFYUI 4096:ENABLE_OPENCODE 7681:ENABLE_TERMINAL; do
-    port="${entry%%:*}" flag="${entry#*:}"
-    if [ -n "${flag}" ]; then
-        # The terminal is only on with exactly 1 (see entrypoint.sh)
-        if [ "${flag}" = ENABLE_TERMINAL ]; then
-            [ "${ENABLE_TERMINAL:-0}" = 1 ] || continue
+# --- Background mode: get the certificate ------------------------------------
+# Started detached (own session) by the main mode below, so a Caddy restart
+# doesn't kill it. One attempt per boot, so a crash loop can't use up Let's
+# Encrypt's limit of 5 certificates per name and week.
+if [ "${1:-}" = --fetch-cert ]; then
+    name="$2"
+    if out="$(timeout 300 tailscale --socket="${sock}" cert \
+        --cert-file /run/sandburg/tls.crt --key-file /run/sandburg/tls.key "${name}" 2>&1)"; then
+        chmod 600 /run/sandburg/tls.key 2> /dev/null || true
+        touch "${ready}"
+        if [ -f "${deferred}" ]; then
+            log "HTTPS certificate ready – restarting Caddy with HTTPS"
+            supervisorctl -c /opt/sandburg/supervisord.conf restart caddy > /dev/null
+        fi
+    else
+        touch "${failed}"
+        log "WARNING: no HTTPS certificate for ${name}, HTTP only until the next start. tailscale cert said: $(tail -n 3 <<< "${out}" | tr '\n' ' ')"
+    fi
+    exit 0
+fi
+
+routes=/run/sandburg/caddy-routes.caddy
+ports=/run/sandburg/caddy-ports.caddy
+gate=/run/sandburg/caddy-gate.caddy
+config=/run/sandburg/Caddyfile
+[ -s "${routes}" ] || { log "routes ${routes} missing"; exit 1; }
+[ -s "${gate}" ] || { log "gate ${gate} missing"; exit 1; }
+
+# --- HTTPS through Tailscale -------------------------------------------------
+# The name and the certificate domains are only known once tailscaled is up.
+# Waiting costs nothing: without Tailscale running, nobody on the tailnet can
+# reach the proxy anyway.
+cert_name=""
+if [ -z "${TS_AUTHKEY:-}" ]; then
+    log "Tailscale off (TS_AUTHKEY not set) – HTTP only"
+else
+    status=""
+    for _ in $(seq 1 "${TS_WAIT:-60}"); do
+        if status="$(tailscale --socket="${sock}" status --json 2> /dev/null)" &&
+            [ "$(jq -r '.BackendState // ""' <<< "${status}")" = Running ]; then
+            break
+        fi
+        status=""
+        sleep 1
+    done
+    if [ -z "${status}" ]; then
+        log "Tailscale not up after ${TS_WAIT:-60} s – HTTPS stays off, HTTP only (restart: supervisorctl restart caddy)"
+    else
+        name="$(jq -r '.Self.DNSName // "" | rtrimstr(".")' <<< "${status}")"
+        if [ -n "${name}" ] && jq -e --arg n "${name}" '(.CertDomains // []) | index($n) != null' <<< "${status}" > /dev/null; then
+            cert_name="${name}"
         else
-            enabled "${flag}" || continue
+            log "The tailnet offers no HTTPS certificates (admin console: DNS → HTTPS Certificates) – HTTP only"
         fi
     fi
-    proxy="reverse_proxy ${WEB_ADDR}:${port}"
-    if [ "${port}" = 4096 ]; then
-        # OpenCode always wants its password (see start-opencode.sh). It reads
-        # an auth_token query parameter before the header, so a stale one
-        # stored in the browser is dropped.
-        basic="$(printf 'opencode:%s' "$(< /run/sandburg/opencode-password)" | base64 -w0)"
-        proxy="uri query -auth_token
-	${proxy} {
-		header_up Authorization \"Basic ${basic}\"
-	}"
+fi
+
+# HTTPS (and the browser redirect) only with a certificate in hand, so browsers
+# are never sent to an HTTPS address that can't answer. A cached certificate
+# (in WORKSPACE/.sandburg/tailscale/certs) comes back in well under a second; a
+# new one takes ~40 s, so Caddy starts with HTTP only meanwhile and restarts
+# once it is there.
+https_name=""
+if [ -n "${cert_name}" ]; then
+    if [ -f "${ready}" ]; then
+        https_name="${cert_name}"
+    elif [ -f "${failed}" ]; then
+        log "No HTTPS certificate this boot (see the warning above) – HTTP only"
+    else
+        rm -f "${deferred}"
+        # detached twice (own session), so supervisord adopts and reaps it
+        (setsid bash "$0" --fetch-cert "${cert_name}" &)
+        for _ in $(seq 1 10); do
+            [ -f "${ready}" ] || [ -f "${failed}" ] && break
+            sleep 1
+        done
+        if [ ! -f "${ready}" ] && [ ! -f "${failed}" ]; then
+            touch "${deferred}"
+            log "Getting an HTTPS certificate for ${cert_name} – HTTP only until it is there"
+        fi
+        # checked again after "deferred": the certificate may have arrived just now
+        [ ! -f "${ready}" ] || https_name="${cert_name}"
     fi
-    sites+="
-http://:${port} {
-	bind ${BIND_ADDR}
-	import gate
-	${proxy}
-}
-"
-done
+fi
 
-config=/run/sandburg/Caddyfile
-umask 077 # it holds OpenCode's password
-cat > "${config}" << EOF
-# Generated by start-caddy.sh
+# --- Caddyfile ----------------------------------------------------------------
+# No general redirect from HTTP to HTTPS: the short MagicDNS name
+# (http://sandburg) has no matching certificate, and the plugin and the
+# sandburg command use it. Only browser page loads are sent to the .ts.net name.
 {
-	# The admin API would listen on 127.0.0.1:2019 and so be in the tailnet
-	admin off
-	auto_https off
-	persist_config off
-}
+    echo "# Generated by start-caddy.sh"
+    echo "{"
+    echo "    admin off"
+    echo "    auto_https disable_redirects"
+    echo "    storage file_system ${WORKSPACE}/.sandburg/caddy"
+    echo "}"
+    echo "http://:80 {"
+    echo "    bind ${BIND_ADDR}"
+    # Foreign host names get 403 (DNS rebinding, see entrypoint.sh)
+    echo "    import ${gate}"
+    if [ -n "${https_name}" ]; then
+        # Browsers opening a page move to HTTPS: over plain HTTP they send
+        # Upgrade-Insecure-Requests: 1 with every page load (Sec-Fetch-* is only
+        # sent to secure origins). The plugin, the sandburg command, WebDAV
+        # clients and curl don't send it and stay on HTTP. 302, so turning HTTPS
+        # off later doesn't leave browsers stuck on a cached redirect.
+        echo "    @browser {"
+        echo "        method GET"
+        echo "        header Upgrade-Insecure-Requests 1"
+        echo "    }"
+        echo "    redir @browser https://${https_name}{uri} 302"
+    fi
+    echo "    import ${routes}"
+    echo "}"
+    if [ -n "${https_name}" ]; then
+        echo "https://${https_name} {"
+        echo "    bind ${BIND_ADDR}"
+        echo "    import ${gate}"
+        echo "    tls {"
+        echo "        get_certificate tailscale"
+        echo "    }"
+        echo "    import ${routes}"
+        echo "}"
+    fi
+    echo "import ${ports}"
+} > "${config}"
+caddy fmt --overwrite "${config}" 2> /dev/null || true
 
-(gate) {
-	@foreign not vars_regexp {http.request.host} "^(?i)(${hosts})\$"
-	respond @foreign "Forbidden: unknown host name" 403
-}
-${sites}
-EOF
-
-export XDG_CONFIG_HOME=/run/sandburg/caddy XDG_DATA_HOME=/run/sandburg/caddy
-caddy fmt --overwrite "${config}"
-caddy validate --config "${config}" --adapter caddyfile > /dev/null
-log "Gate on ${BIND_ADDR} for ports $(grep -o 'http://:[0-9]*' "${config}" | cut -d: -f3 | tr '\n' ' ')-> ${WEB_ADDR}"
-exec caddy run --config "${config}" --adapter caddyfile
+if [ -n "${https_name}" ]; then
+    log "Listening on ${BIND_ADDR}:80 (HTTP) and ${BIND_ADDR}:443 (HTTPS: https://${https_name})"
+    # Also in the container log, below the summary, which can't know the name
+    log "HTTPS: https://${https_name}/" > /proc/1/fd/1 2> /dev/null || true
+else
+    log "Listening on ${BIND_ADDR}:80 (HTTP)"
+fi
+exec caddy run --adapter caddyfile --config "${config}"
