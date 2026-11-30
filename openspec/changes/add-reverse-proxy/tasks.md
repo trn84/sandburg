@@ -4,7 +4,7 @@ Work happens on a new branch `feature/reverse-proxy` based on `main`. Checks mar
 
 ## 1. Spikes (before any routing work)
 
-- [ ] 1.1 Pod: check the two Tailscale assumptions from D3 and D5. (a) Start `python3 -m http.server --bind 127.0.0.2 8099` on a running pod and confirm that `curl http://<TS_HOSTNAME>:8099` from a tailnet device is refused, while `--bind 127.0.0.1` answers. (b) Restart tailscaled with `--state=mem: --statedir=/workspace/.sandburg/tailscale`, run `tailscale cert <fqdn>` twice and confirm that the second run comes from the cache (tailscaled log) and that the node is still ephemeral. Record the results in design.md. If (a) fails, stop and ask the user before going on
+- [x] 1.1 Pod: check the two Tailscale assumptions from D3 and D5. (a) Start `python3 -m http.server --bind 127.0.0.2 8099` on a running pod and confirm that `curl http://<TS_HOSTNAME>:8099` from a tailnet device is refused, while `--bind 127.0.0.1` answers. (b) Restart tailscaled with `--state=mem: --statedir=/workspace/.sandburg/tailscale`, run `tailscale cert <fqdn>` twice and confirm that the second run comes from the cache (tailscaled log) and that the node is still ephemeral. Record the results in design.md. If (a) fails, stop and ask the user before going on — *2026-11-30 on the pod: (a) ports 8090, 6080, 8188, 4097, 7681, 9090 and 3000 refused from the tailnet, only Caddy's 80/443/4096 answer; (b) `tailscale cert` returned the cached certificate from `--statedir` in 0.03 s (same serial), and the node still leaves the tailnet on stop (confirmed by the user). Results in design.md*
 - [x] 1.2 Local container: put a throwaway Caddy in front of ComfyUI and OpenCode with `handle_path /comfyui/*` and `/opencode/*` and check in a browser: UI loads, websocket connects, ComfyUI queues an image, OpenCode opens a session. Record per app "path" or "fallback port" in the D4 table of design.md
 - [x] 1.3 Build Mafl locally with a card whose `link` is `/files/` and confirm that it renders and links relative to the current host. Record the result in design.md (D9)
 
@@ -24,9 +24,9 @@ Work happens on a new branch `feature/reverse-proxy` based on `main`. Checks mar
 
 ## 4. HTTPS through Tailscale
 
-- [ ] 4.1 `start-tailscale.sh`: add `--statedir=/workspace/.sandburg/tailscale` (or the fallback from 1.1). Verify with `bash -n` and on the pod that the node still leaves the tailnet on stop (shutdown log)
+- [x] 4.1 `start-tailscale.sh`: add `--statedir=/workspace/.sandburg/tailscale` (or the fallback from 1.1). Verify with `bash -n` and on the pod that the node still leaves the tailnet on stop (shutdown log) — *`bash -n` ok; the user confirmed that the pod leaves the tailnet right after a stop*
 - [x] 4.2 `start-caddy.sh`: when `TS_AUTHKEY` is set, wait up to 60 s for `tailscale status --json`, add an `https://<fqdn>` site on `BIND_ADDR:443` when the name is in `.CertDomains`, and otherwise log why HTTPS is off. Verify with a harness that stubs `tailscale` for: no `TS_AUTHKEY`, never ready, empty `CertDomains`, ready with a cert domain (expected: HTTP-only ×3, HTTP+HTTPS)
-- [ ] 4.3 Pod: `https://<fqdn>/terminal/` loads with a trusted certificate; `http://<TS_HOSTNAME>/blender/mcp` is not redirected; after two pod restarts tailscaled reports the cached certificate instead of issuing a new one
+- [ ] 4.3 Pod: `https://<fqdn>/terminal/` loads with a trusted certificate; `http://<TS_HOSTNAME>/blender/mcp` is not redirected; after two pod restarts tailscaled reports the cached certificate instead of issuing a new one — *partly verified 2026-11-30: trusted certificate on `https://<fqdn>/terminal/` (401 for the password, `ssl_verify=0`), `POST http://sandburg/blender/mcp` answered 401 without a redirect. Open: reuse after restarts, untestable on this pod because `/workspace` starts empty on every redeploy (no persistent volume)*
 - [x] 4.4 README: an HTTPS paragraph (enable HTTPS in the tailnet admin, the `.ts.net` URL, HTTP stays available, where the certificate cache lives). Verify the admin steps against Tailscale's current docs
 
 ## 5. Dashboard, summary and status
@@ -49,7 +49,7 @@ Work happens on a new branch `feature/reverse-proxy` based on `main`. Checks mar
 ## 8. Integration checks
 
 - [ ] 8.1 Compose: all routes from the spec work through `localhost:8080` in a browser (dashboard, files with WebDAV in Finder, noVNC with the desktop, ComfyUI with basic auth, OpenCode, terminal), the Claude Code plugin 0.3.0 with host `127.0.0.1:8080` lists all MCP servers, and no other host port is open (`ss -ltn` on the host)
-- [ ] 8.2 Pod: from a tailnet device, ports 8090, 6080, 8188, 4096, 7681 and 9090 are refused; every route works over `http://<TS_HOSTNAME>/` and over HTTPS; a 20-minute Blender render through `/blender/mcp` completes without a proxy timeout; ComfyUI generates an image through the plugin
+- [ ] 8.2 Pod: from a tailnet device, ports 8090, 6080, 8188, 4096, 7681 and 9090 are refused; every route works over `http://<TS_HOSTNAME>/` and over HTTPS; a 20-minute Blender render through `/blender/mcp` completes without a proxy timeout; ComfyUI generates an image through the plugin — *partly verified 2026-11-30: old ports refused; dashboard, files, VNC, terminal, ComfyUI and MCP work over HTTP and HTTPS. Open: the 20-minute Blender render and a ComfyUI image through the plugin (needs plugin 0.3.0 or a project `.mcp.json`)*
 - [ ] 8.3 Pod with `ENABLE_COMFYUI=0 ENABLE_OPENCODE=0 ENABLE_DASHBOARD=0`: the matching routes return 404, `/` lists the available paths, and the plugin shows the ComfyUI placeholder message
 
 ## Workflow follow-up

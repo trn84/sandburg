@@ -22,7 +22,7 @@ Work continues on `feature/reverse-proxy` (this change builds on `add-reverse-pr
 
 ## 4. Integration on the pod
 
-- [ ] 4.1 Pod (`:proxy` image built from the branch): right after a restart, `/health` shows `comfyui` as `starting` while it installs, then `up`; the overall status changes from 503 to 200; `sandburg status` shows the same; the dashboard's Status card opens `/health` on HTTP and on HTTPS
+- [x] 4.1 Pod (`:proxy` image built from the branch): right after a restart, `/health` shows `comfyui` as `starting` while it installs, then `up`; the overall status changes from 503 to 200; `sandburg status` shows the same; the dashboard's Status card opens `/health` on HTTP and on HTTPS — *2026-11-30: `comfyui` was `starting` for the whole install on an empty `/workspace` (~20 min incl. waiting for the Voice setup), then `up`; the status went from 503 to 200; `sandburg status` (branch version) showed the same; the Status card is on the dashboard over HTTP and HTTPS and `/health` answers on both*
 - [ ] 4.2 Pod with `ENABLE_COMFYUI=0` and the terminal enabled without a password: `comfyui` and `terminal` report `off`, and the overall status is 200 once the rest is up
 
 ## Workflow follow-up
