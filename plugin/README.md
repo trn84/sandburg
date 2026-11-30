@@ -33,7 +33,7 @@ status` tells you when it meets such an image.
 ## The `sandburg` command
 
 ```bash
-sandburg status                      # check reachability and services
+sandburg status                      # check reachability, the token, and each service's state
 sandburg ls freecad                  # list a folder on the Sandburg
 sandburg get freecad/part.stl        # download a file (folders arrive as .zip)
 sandburg put drawing.step freecad/   # upload a file

@@ -101,6 +101,7 @@ Without MagicDNS, enter the pod's 100.x IP instead of `sandburg` (`tailscale sta
 | `http://sandburg/terminal/` | Web terminal (with `ENABLE_TERMINAL=1` and `TERMINAL_PASSWORD`) | `TERMINAL_USER` / `TERMINAL_PASSWORD` |
 | `http://sandburg:4096/` | OpenCode (with `ENABLE_OPENCODE=1`), see below. Its web UI can't run under a path, so the proxy serves it on a port of its own; `http://sandburg/opencode/` redirects there | `opencode` / token |
 | `http://sandburg/<service>/mcp` | MCP servers (`blender`, `freecad`, …), used by the plugin | bearer token |
+| `http://sandburg/health` | Which services are `up`, `starting`, `down` or `off` (JSON); HTTP 200 once every enabled service is up, 503 before | – |
 
 A path without a trailing slash redirects to the one with it. A service that is switched off has no route (404), and one that is still starting answers 502. The routes are generated at every start from the `ENABLE_*` variables (`web_routes` in `rootfs/opt/sandburg/bin/entrypoint.sh`); to add a web service, add a row there.
 
@@ -232,7 +233,15 @@ tail -f /var/log/sandburg/blender.log   # or freecad.log, comfyui.log (incl. set
 supervisorctl -c /opt/sandburg/supervisord.conf restart blender
 ```
 
-Locally: `sandburg status` checks whether the pod is reachable and the token is correct.
+Locally: `sandburg status` checks whether the pod is reachable and the token is correct, and lists the state of each service.
+
+- **A page answers 502 right after the start:** the service is still starting. ComfyUI installs its environment on first start, Blender and FreeCAD start their GUIs. `http://sandburg/health` shows which services are ready:
+
+  ```json
+  {"status": "starting", "services": {"files": "up", "vnc": "up", "comfyui": "starting", "opencode": "off", "terminal": "up", "dashboard": "up", "mcp": {"status": "up"}, "blender": "up", "freecad": "up"}}
+  ```
+
+  `down` means the process failed; its log is in `/var/log/sandburg/<name>.log`. For `mcp`, any MCP servers that aren't connected yet are listed under `unhealthy`. A script can wait for HTTP 200 from `/health`.
 
 - **Blender tools don't respond:** Check that port 9876 is listening. On the desktop, press `N` in Blender, open the *MCP for Blender* tab and click *Start MCP Server* if needed.
 - **FreeCAD tools don't respond:** Check that port 9875 is listening. On the desktop, open the *MCP Addon* workbench and click *Start RPC Server*. Close any first-run dialog that may be open.

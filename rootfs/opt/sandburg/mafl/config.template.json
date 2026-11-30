@@ -31,6 +31,12 @@
         "icon": { "name": "simple-icons:opencode", "wrap": true }
       },
       {
+        "title": "Status",
+        "description": "Which services are up, starting or off (JSON)",
+        "link": "/health",
+        "icon": { "name": "mdi:heart-pulse", "wrap": true }
+      },
+      {
         "flag": "ENABLE_TERMINAL",
         "title": "Terminal",
         "description": "zsh on the pod (root), password: TERMINAL_PASSWORD",
