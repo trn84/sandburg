@@ -81,15 +81,19 @@ Services behind the proxy SHALL NOT be reachable on their own ports through Tail
 - **THEN** they work as before
 
 ### Requirement: HTTPS through Tailscale
-When Tailscale is up and the tailnet offers HTTPS certificates, the proxy SHALL serve all routes at `https://<pod name>.<tailnet>.ts.net` with a valid certificate. HTTP on port 80 SHALL keep serving all routes and SHALL NOT redirect to HTTPS.
+When Tailscale is up and the tailnet offers HTTPS certificates, the proxy SHALL serve all routes at `https://<pod name>.<tailnet>.ts.net` with a valid certificate. On HTTP, browser page loads SHALL be redirected to the same path on that name; all other HTTP requests SHALL be served without a redirect.
 
 #### Scenario: HTTPS enabled in the tailnet
 - **WHEN** the tailnet has MagicDNS and HTTPS certificates enabled
 - **THEN** `https://<TS_HOSTNAME>.<tailnet>.ts.net/terminal/` loads with a certificate the browser trusts, and the container summary shows that URL
 
-#### Scenario: HTTP stays available
-- **WHEN** HTTPS is active and a client requests `http://<TS_HOSTNAME>/blender/mcp`
+#### Scenario: HTTP stays available for clients
+- **WHEN** HTTPS is active and the plugin, the `sandburg` command or a WebDAV client requests `http://<TS_HOSTNAME>/blender/mcp` or `/files/`
 - **THEN** it is served over HTTP without a redirect
+
+#### Scenario: Browser moves to HTTPS
+- **WHEN** HTTPS is active and a browser opens `http://<TS_HOSTNAME>/comfyui/`
+- **THEN** it is redirected (302) to `https://<TS_HOSTNAME>.<tailnet>.ts.net/comfyui/`
 
 #### Scenario: HTTPS not available
 - **WHEN** Tailscale is off, or the tailnet has no HTTPS certificates enabled
