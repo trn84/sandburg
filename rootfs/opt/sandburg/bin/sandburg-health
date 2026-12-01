@@ -4,7 +4,8 @@
 Reads the service list that entrypoint.sh writes (/run/sandburg/services.json)
 and combines supervisord's process states with a connection check on each
 service's internal address. Served on 127.0.0.2:9100; Caddy routes /health here.
-Standard library only. The response holds service names and states, nothing else.
+Standard library only. The response holds service names and states, the MCP
+servers that aren't ready and the model vLLM serves, nothing else.
 """
 
 import http.client
@@ -99,10 +100,12 @@ def check_round():
             name = s["name"]
             rz = readyz[name].result() if name in readyz else None
             state = service_state(s, procs.get(s["program"]), name in ports and ports[name].result(), rz)
-            if s.get("readyz"):
+            if s.get("readyz") or s.get("model"):
                 entry = {"status": state}
                 if s["enabled"] and rz and rz.get("unhealthy"):
                     entry["unhealthy"] = sorted(rz["unhealthy"])
+                if s.get("model"):  # only listed when enabled (entrypoint.sh)
+                    entry["model"] = s["model"]
                 result[name] = entry
             else:
                 result[name] = state

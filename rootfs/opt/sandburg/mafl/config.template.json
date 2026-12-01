@@ -39,8 +39,8 @@
       },
       {
         "title": "Status",
-        "description": "Which services are up, starting or off (JSON)",
-        "link": "/health",
+        "description": "Which services are up, starting or off",
+        "link": "/status",
         "icon": { "name": "mdi:heart-pulse", "wrap": true }
       }
     ],

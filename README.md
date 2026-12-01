@@ -105,7 +105,8 @@ Without MagicDNS, enter the pod's 100.x IP instead of `sandburg` (`tailscale sta
 | `http://sandburg:4096/` | OpenCode (`ENABLE_OPENCODE=0` turns it off), see below. Its web UI can't run under a path, so the proxy serves it on a port of its own; `http://sandburg/opencode/` redirects there | – |
 | `http://sandburg/vllm/v1` | vLLM's OpenAI-compatible API (with `ENABLE_VLLM=1`), see [Optional services](#optional-services) | bearer token |
 | `http://sandburg/<service>/mcp` | MCP servers (`blender`, `freecad`, …), used by the plugin | bearer token |
-| `http://sandburg/health` | Which services are `up`, `starting`, `down` or `off` (JSON); HTTP 200 once every enabled service is up, 503 before | – |
+| `http://sandburg/status` | Status page: which services are up, starting, down or off, refreshed every 10 seconds | – |
+| `http://sandburg/health` | The same as JSON, with `up`, `starting`, `down` or `off` per service; HTTP 200 once every enabled service is up, 503 before | – |
 
 A path without a trailing slash redirects to the one with it. A service that is switched off has no route (404), and one that is still starting answers 502. The routes are generated at every start from the `ENABLE_*` variables (`web_routes` in `rootfs/opt/sandburg/bin/entrypoint.sh`); to add a web service, add a row there.
 
@@ -201,7 +202,7 @@ Also:
 - `list_voices`: the preset and saved voices.
 - `transcribe`: audio or video to text in any language Whisper knows, optionally as SRT subtitles.
 
-**vLLM (`ENABLE_VLLM=1`, needs an NVIDIA GPU):** serves a language model on the pod's GPU with an OpenAI-compatible API at `http://sandburg/vllm/v1`; the API key is the Sandburg token. Default model: [Qwen3-8B-FP8](https://huggingface.co/Qwen/Qwen3-8B-FP8) (Apache 2.0, about 9 GB), with tool calls. On first start, vLLM is installed in an environment of its own on the volume, `/workspace/.sandburg/vllm-venv` (about 5 GB; it needs a different PyTorch than ComfyUI and Voice, so it doesn't share their files), and the model is downloaded to `/workspace/.cache/huggingface`. This takes several minutes (log: `/var/log/sandburg/vllm.log`); `/health` shows `vllm` as `starting` until the model is loaded. vLLM compiles the model for the GPU on the first start and keeps the result in `/workspace/.cache/vllm` and `/workspace/.cache/triton`, so later starts are faster. To free the space, delete `/workspace/.sandburg/vllm-venv`, `/workspace/.cache/uv-vllm`, `/workspace/.cache/vllm` and the model's folder under `/workspace/.cache/huggingface/hub`.
+**vLLM (`ENABLE_VLLM=1`, needs an NVIDIA GPU):** serves a language model on the pod's GPU with an OpenAI-compatible API at `http://sandburg/vllm/v1`; the API key is the Sandburg token. Default model: [Qwen3-8B-FP8](https://huggingface.co/Qwen/Qwen3-8B-FP8) (Apache 2.0, about 9 GB), with tool calls. On first start, vLLM is installed in an environment of its own on the volume, `/workspace/.sandburg/vllm-venv` (about 5 GB; it needs a different PyTorch than ComfyUI and Voice, so it doesn't share their files), and the model is downloaded to `/workspace/.cache/huggingface`. This takes several minutes (log: `/var/log/sandburg/vllm.log`); `/health` and the status page show `vllm` as `starting` until the model is loaded, together with the model's name. vLLM compiles the model for the GPU on the first start and keeps the result in `/workspace/.cache/vllm` and `/workspace/.cache/triton`, so later starts are faster. To free the space, delete `/workspace/.sandburg/vllm-venv`, `/workspace/.cache/uv-vllm`, `/workspace/.cache/vllm` and the model's folder under `/workspace/.cache/huggingface/hub`.
 
 - **Other models:** `VLLM_MODEL` takes a Hugging Face model id, e.g. `Qwen/Qwen3-14B-FP8`. Gated models need `HF_TOKEN`. `VLLM_ARGS` replaces the default options (tool call and reasoning parsers for Qwen3, `--max-model-len 32768`), so a model of another family brings its own; OpenCode's context limit follows `--max-model-len`.
 - **GPU memory:** vLLM reserves a fixed share of the GPU's total memory when it starts, `VLLM_GPU_MEMORY` (default `0.5`), and keeps it while it runs. ComfyUI, Blender and Voice share the rest, so on a 24 GB GPU FLUX.2 klein should still fit next to the default model. For heavy image or render work, lower the share or switch vLLM off. Larger GPUs fit larger models, e.g. `Qwen/Qwen3-14B-FP8` (about 16 GB) on 48 GB, or `Qwen/Qwen3-32B-FP8` (about 33 GB) with `VLLM_GPU_MEMORY=0.6` on 80 GB.
@@ -251,13 +252,13 @@ supervisorctl -c /opt/sandburg/supervisord.conf restart blender
 
 Locally: `sandburg status` checks whether the pod is reachable and the token is correct, and lists the state of each service.
 
-- **A page answers 502 right after the start:** the service is still starting. ComfyUI installs its environment on first start, Blender and FreeCAD start their GUIs. `http://sandburg/health` shows which services are ready:
+- **A page answers 502 right after the start:** the service is still starting. ComfyUI installs its environment on first start, Blender and FreeCAD start their GUIs. The status page `http://sandburg/status` shows which services are ready and updates itself; `http://sandburg/health` has the same as JSON:
 
   ```json
-  {"status": "starting", "services": {"files": "up", "vnc": "up", "comfyui": "starting", "opencode": "off", "terminal": "up", "dashboard": "up", "mcp": {"status": "up"}, "blender": "up", "freecad": "up"}}
+  {"status": "starting", "services": {"files": "up", "vnc": "up", "comfyui": "starting", "opencode": "off", "terminal": "up", "vllm": {"status": "starting", "model": "Qwen/Qwen3-8B-FP8"}, "dashboard": "up", "mcp": {"status": "up"}, "blender": "up", "freecad": "up"}}
   ```
 
-  `down` means the process failed; its log is in `/var/log/sandburg/<name>.log`. For `mcp`, any MCP servers that aren't connected yet are listed under `unhealthy`. A script can wait for HTTP 200 from `/health`.
+  `down` means the process failed; its log is in `/var/log/sandburg/<name>.log`. For `mcp`, any MCP servers that aren't connected yet are listed under `unhealthy`; for `vllm`, `model` names the model it serves (only while vLLM is enabled; switched off it reads just `off`). A script can wait for HTTP 200 from `/health`.
 
 - **Blender tools don't respond:** Check that port 9876 is listening. On the desktop, press `N` in Blender, open the *MCP for Blender* tab and click *Start MCP Server* if needed.
 - **FreeCAD tools don't respond:** Check that port 9875 is listening. On the desktop, open the *MCP Addon* workbench and click *Start RPC Server*. Close any first-run dialog that may be open.
