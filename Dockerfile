@@ -142,7 +142,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl wget git xz-utils unzip jq gnupg openssl iproute2 procps \
         software-properties-common \
         supervisor xvfb x11vnc novnc websockify openbox x11-utils xauth \
-        python3 python3-venv python3-pip \
+        python3 python3-venv python3-pip python3-dev \
         libgl1 libegl1 libglx-mesa0 libgl1-mesa-dri libglu1-mesa libglvnd0 \
         libxi6 libxxf86vm1 libxfixes3 libxrender1 libxrandr2 libxinerama1 libxcursor1 \
         libxkbcommon0 libxkbcommon-x11-0 libsm6 libice6 libx11-xcb1 \
