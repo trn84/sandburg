@@ -86,7 +86,8 @@ browser or as a WebDAV drive), with paths relative to `/workspace/projects`
   `measure_*` tools. Files of a circuit end up in `ngspice/circuits/spicebridge_<circuit_id>_*/`, so a
   KiCad schematic from `export_kicad` can be fetched from there. `open_viewer` returns a URL with
   `127.0.0.1`; replace it with the Sandburg address before passing it on.
-- **Generating images:** `comfyui` with FLUX.2 [klein] 4B. Don't use `generate_image`: its
+- **Generating images:** `comfyui` with FLUX.2 [klein] 4B, never another image tool such as
+  `experimental_image_generate`. Don't use `generate_image`: its
   built-in template needs Z-Image, which is not installed. Instead, run
   `run_workflow` on `/workspace/projects/comfyui/workflows/flux2-klein-t2i.json`; set the
   prompt with `set_workflow_slot` (`4.text`), and the seed (`9.noise_seed`) or size
