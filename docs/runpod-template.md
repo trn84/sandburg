@@ -6,7 +6,7 @@ A workshop in the cloud for Claude Code: Blender, FreeCAD, KiCad, build123d, Ink
 
 Sandburg turns a RunPod GPU pod into a remote workshop for [Claude Code](https://claude.com/claude-code). The pod joins your Tailscale network, so no port is open to the internet. Your local Claude Code then works with the programs on the pod as if they were installed on your machine: it models parts in FreeCAD or build123d, renders scenes in Blender on the GPU, designs circuit boards in KiCad, simulates circuits and physical systems, and generates images with FLUX.2 [klein] in ComfyUI. The files it creates are downloaded to your machine on their own.
 
-Blender, FreeCAD and the browser run visibly on a virtual desktop, which you can watch and take over in your browser. Speech output in 10 languages with voice cloning and transcription (`ENABLE_VOICE=1`) and OpenCode, an agent in the browser for any LLM (`ENABLE_OPENCODE=1`), are optional, as is a web terminal with zsh (`ENABLE_TERMINAL=1`). A dashboard at `http://sandburg/` links to all of it; the web interfaces need no password, because your tailnet is the login.
+Blender, FreeCAD and the browser run visibly on a virtual desktop, which you can watch and take over in your browser. OpenCode, an agent in the browser for any LLM, and a web terminal with zsh are on by default. Image generation in ComfyUI (`ENABLE_COMFYUI=1`), a language model on the GPU with vLLM that OpenCode uses without any cloud API (`ENABLE_VLLM=1`), and speech output in 10 languages with voice cloning and transcription (`ENABLE_VOICE=1`) are optional. A dashboard at `http://sandburg/` links to all of it; the web interfaces need no password, because your tailnet is the login.
 
 Source and full documentation: <https://github.com/trn84/sandburg>
 
@@ -31,8 +31,8 @@ The template reads them as `{{ RUNPOD_SECRET_ts_authkey }}` and `{{ RUNPOD_SECRE
    * **GPU:** any NVIDIA GPU. 24 GB of VRAM or more leaves room for ComfyUI and Blender at the same time.
    * **Volume:** keep the template's volume (100 GB at `/workspace`). It holds your projects, the models (about 32 GB with speech output) and the browser profile. Attach a network volume instead if your data should survive terminating the pod.
    * **Ports:** expose none. Everything goes through Tailscale.
-   * **Optional variables:** `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with an API key such as `OPENROUTER_API_KEY` (best as a secret too), `ENABLE_TERMINAL=1` for the web terminal, `ENABLE_BLENDER=0`, `ENABLE_KICAD=0` … to switch off services you don't need, `TS_HOSTNAME` for a different name in your tailnet (default `sandburg`).
-2. Wait for the first start. PyTorch (about 8 GB) and FLUX.2 klein (about 12.5 GB) are downloaded to the volume once; later starts are fast.
+   * **Optional variables:** `ENABLE_COMFYUI=1`, `ENABLE_VOICE=1`, `ENABLE_VLLM=1` (model: `VLLM_MODEL`), an API key for OpenCode such as `OPENROUTER_API_KEY` (best as a secret too), `ENABLE_OPENCODE=0` or `ENABLE_TERMINAL=0` to switch those off, `ENABLE_BLENDER=0`, `ENABLE_KICAD=0` … to switch off services you don't need, `TS_HOSTNAME` for a different name in your tailnet (default `sandburg`).
+2. Wait for the first start. With `ENABLE_COMFYUI=1`, PyTorch (about 8 GB) and FLUX.2 klein (about 12.5 GB) are downloaded to the volume once; later starts are fast.
 3. Connect Claude Code on your machine:
 
 ```
@@ -50,8 +50,9 @@ From any device in your tailnet you can also open the following. The web interfa
 | Desktop with Blender, FreeCAD and the browser | `http://sandburg/vnc/` | – |
 | Files | `http://sandburg/files/` | – |
 | ComfyUI | `http://sandburg/comfyui/` | – |
-| OpenCode (with `ENABLE_OPENCODE=1`) | `http://sandburg:4096/` | – |
-| Web terminal (with `ENABLE_TERMINAL=1`) | `http://sandburg/terminal/` | – |
+| OpenCode | `http://sandburg:4096/` | – |
+| Web terminal | `http://sandburg/terminal/` | – |
+| vLLM API (with `ENABLE_VLLM=1`) | `http://sandburg/vllm/v1` | token as API key |
 | Which services are up (JSON) | `http://sandburg/health` | – |
 
 Everything goes through one reverse proxy on the pod. With HTTPS certificates enabled in your tailnet, the same paths also work at `https://sandburg.<your-tailnet>.ts.net/`.

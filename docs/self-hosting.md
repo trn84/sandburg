@@ -17,9 +17,10 @@ docker compose up -d
 # MCP:       http://localhost:8080/<service>/mcp
 # Files:     http://localhost:8080/files/
 # Desktop:   http://localhost:8080/vnc/
-# ComfyUI:   http://localhost:8080/comfyui/
-# Terminal:  http://localhost:8080/terminal/         (with ENABLE_TERMINAL=1)
-# OpenCode:  http://localhost:4096/                  (with ENABLE_OPENCODE=1; own port)
+# ComfyUI:   http://localhost:8080/comfyui/          (with ENABLE_COMFYUI=1)
+# Terminal:  http://localhost:8080/terminal/
+# OpenCode:  http://localhost:4096/                  (own port)
+# vLLM API:  http://localhost:8080/vllm/v1            (with ENABLE_VLLM=1; token as API key)
 ```
 
 To build the image yourself instead, run `docker compose up -d --build`. Run `pull` explicitly when you want the GHCR image: if the image is missing locally, `up` builds it instead of pulling it. Set `SANDBURG_IMAGE` in `.env` to use a different image or tag.

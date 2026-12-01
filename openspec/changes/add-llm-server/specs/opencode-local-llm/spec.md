@@ -1,10 +1,10 @@
 ## ADDED Requirements
 
 ### Requirement: Local model preconfigured in OpenCode
-When OpenCode and the LLM server are both enabled, OpenCode SHALL list the served model under a provider named "Sandburg (local)", reaching the server on the pod with the Sandburg token, without any setup by the user.
+When OpenCode and the LLM server are both enabled, OpenCode SHALL list the served model under a provider named "Sandburg (local)", reaching the server inside the pod with the Sandburg token, without any setup by the user.
 
 #### Scenario: Both enabled
-- **WHEN** the pod starts with `ENABLE_OPENCODE=1` and `ENABLE_LLM=1` on a GPU pod
+- **WHEN** the pod starts with `ENABLE_VLLM=1` on a GPU pod and OpenCode at its default (on)
 - **THEN** OpenCode's model list contains the served model under "Sandburg (local)", and a prompt to it is answered by the pod's server
 
 #### Scenario: No API key in the config file
@@ -33,5 +33,5 @@ OpenCode sessions with the local default model SHALL be able to call the pod's M
 When the LLM server is not enabled, or no GPU is available, the OpenCode configuration SHALL contain no local provider and OpenCode SHALL behave as before.
 
 #### Scenario: Server off
-- **WHEN** `ENABLE_OPENCODE=1` and `ENABLE_LLM` is not `1`
+- **WHEN** OpenCode is enabled and `ENABLE_VLLM` is off
 - **THEN** the generated OpenCode configuration has no "Sandburg (local)" provider and no default model set by the Sandburg

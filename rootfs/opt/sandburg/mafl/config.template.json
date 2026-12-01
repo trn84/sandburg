@@ -104,6 +104,14 @@
         "description": "Speech output and transcription",
         "icon": { "name": "mdi:microphone", "wrap": true }
       }
+    ],
+    "APIs": [
+      {
+        "flag": "ENABLE_VLLM",
+        "title": "vLLM",
+        "description": "OpenAI-compatible API: http://${HOST}/vllm/v1, API key: token",
+        "icon": { "name": "mdi:brain", "wrap": true }
+      }
     ]
   }
 }

@@ -5,8 +5,7 @@ set -euo pipefail
 LOG_TAG=terminal
 # shellcheck source=common.sh
 source /opt/sandburg/bin/common.sh
-# Only exactly "1" turns it on (see entrypoint.sh)
-[ "${ENABLE_TERMINAL:-0}" = 1 ] || idle "Web terminal disabled (ENABLE_TERMINAL=1 turns it on)"
+enabled ENABLE_TERMINAL || idle "Web terminal disabled (ENABLE_TERMINAL=0)"
 
 mkdir -p "${WORKSPACE}/projects"
 export ZDOTDIR=/opt/sandburg/zsh GITSTATUS_CACHE_DIR=/opt/gitstatus SHELL=/usr/bin/zsh

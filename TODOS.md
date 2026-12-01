@@ -17,11 +17,11 @@ Reach the Sandburg without a Tailscale account, through a WireGuard network you 
 
 ## OpenCode: what is still open
 
-OpenCode already runs on the pod as a web UI (`ENABLE_OPENCODE=1`, see the README). Still open:
+OpenCode already runs on the pod as a web UI (on by default, see the README), optionally with the pod's own model (vLLM). Still open:
 
 - **Test with real models:** which models (via OpenRouter, local) cope with the Blender/FreeCAD/KiCad tools, whether tool results with images reach the model, and whether long tool calls (renders, 15–30 minutes) run through with the configured timeouts.
 - **Ollama on your own machine:** in userspace mode, Tailscale does not route the pod's outgoing connections into the tailnet. `tailscaled --outbound-http-proxy-listen=127.0.0.1:1055` plus `HTTP_PROXY` for OpenCode (with `NO_PROXY=127.0.0.1,localhost` for the MCP proxy) should make a local Ollama reachable through its 100.x IP. Check whether Bun's fetch honors `HTTP_PROXY`, and whether internet traffic still goes out directly through the proxy.
-- **An LLM on the pod's GPU** (vLLM or Ollama as an optional service, `ENABLE_LLM=1`), preconfigured as a provider in OpenCode, so the whole setup works without any cloud LLM. GPU memory has to be shared with ComfyUI, Blender and Voice.
+- **Free vLLM's GPU memory when idle:** vLLM (`ENABLE_VLLM=1`) keeps its share of the GPU memory while it runs. Its sleep mode could release it after idle time, as Voice does.
 - **OpenCode locally as a client** (like the Claude Code plugin): generate an `opencode.json` with `"type": "remote"` entries for `http://sandburg/<service>/mcp` and `{env:SANDBURG_TOKEN}`, plus `sandburg get/put` for files, and the skill as `AGENTS.md`.
 - **Keep the instructions in one place:** `rootfs/opt/sandburg/opencode/AGENTS.md` duplicates most of `plugin/skills/sandburg/SKILL.md`. Generate both from shared parts.
 

@@ -28,8 +28,9 @@
 | **OpenModelica** (current release, compiler `omc` without GUI) | Model and simulate physical systems in Modelica (electrical, mechanical, thermal, control) with the Modelica Standard Library, plots as images | custom server (`servers/openmodelica-mcp`) | on |
 | **ngspice** 42 | Circuit simulation: AC, transient, DC operating point, measurements, Monte Carlo and worst case, export to KiCad schematics | [SPICEBridge](https://github.com/clanker-lover/spicebridge) 1.3.0 | on |
 | **Browser** (Chromium) | Operate websites, download files straight to the pod, view your own HTML output | [Playwright MCP](https://github.com/microsoft/playwright-mcp) 0.0.83 | on |
-| **ComfyUI** | Generate images with FLUX.2 [klein] 4B (downloaded on first start) or your own models | [comfy-mcp](https://github.com/Comfy-Org/comfy-mcp) 0.10.0 (official) | on |
+| **ComfyUI** | Generate images with FLUX.2 [klein] 4B (downloaded on first start) or your own models | [comfy-mcp](https://github.com/Comfy-Org/comfy-mcp) 0.10.0 (official) | off |
 | **Voice** | Speech output in 10 languages (incl. German) with preset, described or cloned voices, transcription and subtitles | custom server (`servers/voice-mcp`) with [Qwen3-TTS](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) and Whisper | off |
+| **vLLM** | A language model on the pod's GPU (Qwen3-8B by default) with an OpenAI-compatible API, preconfigured in OpenCode | no MCP server: API at `/vllm/v1`, [vLLM](https://github.com/vllm-project/vllm) 0.34.0 | off |
 
 Blender, FreeCAD and the browser run visibly on a virtual desktop. You can watch them in your browser via noVNC and step in when needed. A disabled service stays visible in the plugin and tells Claude how to enable it.
 
@@ -65,9 +66,11 @@ Tailscale runs in userspace mode and needs neither `/dev/net/tun` nor extra priv
 |---|---|
 | Container Image | `ghcr.io/<user>/sandburg:latest` |
 | Container Disk | 50 GB |
-| Volume Disk | 100 GB (PyTorch about 8 GB, FLUX.2 klein about 12.5 GB, speech models about 11 GB, plus your projects), mount path `/workspace` |
+| Volume Disk | 100 GB (PyTorch about 8 GB, FLUX.2 klein about 12.5 GB, speech models about 11 GB, vLLM about 5 GB plus its model, plus your projects), mount path `/workspace` |
 | Expose HTTP/TCP Ports | **none**, everything goes through Tailscale |
-| Environment Variables | `TS_AUTHKEY={{ RUNPOD_SECRET_ts_authkey }}`, `SANDBURG_TOKEN={{ RUNPOD_SECRET_sandburg_token }}` (create both under RunPod → **Secrets**); optional `TS_HOSTNAME`, `ENABLE_VOICE=1`, `ENABLE_OPENCODE=1` with an API key such as `OPENROUTER_API_KEY` |
+| Environment Variables | `TS_AUTHKEY={{ RUNPOD_SECRET_ts_authkey }}`, `SANDBURG_TOKEN={{ RUNPOD_SECRET_sandburg_token }}` (create both under RunPod → **Secrets**); optional `TS_HOSTNAME`, `ENABLE_COMFYUI=1`, `ENABLE_VOICE=1`, `ENABLE_VLLM=1`, an API key for OpenCode such as `OPENROUTER_API_KEY` |
+
+**Changed defaults:** in images after 0.1.0, ComfyUI is off by default (set `ENABLE_COMFYUI=1` to keep using it), and the web terminal and OpenCode are on (`ENABLE_TERMINAL=0`, `ENABLE_OPENCODE=0` turn them off).
 
 The text for the template's README field, also for a public template, is in [docs/runpod-template.md](docs/runpod-template.md).
 
@@ -98,8 +101,9 @@ Without MagicDNS, enter the pod's 100.x IP instead of `sandburg` (`tailscale sta
 | `http://sandburg/files/` | File server and WebDAV, see [Exchange files](#5-exchange-files) | – |
 | `http://sandburg/vnc/` | Desktop with Blender, FreeCAD and browser (noVNC) | – |
 | `http://sandburg/comfyui/` | ComfyUI web UI | – |
-| `http://sandburg/terminal/` | Web terminal (with `ENABLE_TERMINAL=1`) | – |
-| `http://sandburg:4096/` | OpenCode (with `ENABLE_OPENCODE=1`), see below. Its web UI can't run under a path, so the proxy serves it on a port of its own; `http://sandburg/opencode/` redirects there | – |
+| `http://sandburg/terminal/` | Web terminal (`ENABLE_TERMINAL=0` turns it off) | – |
+| `http://sandburg:4096/` | OpenCode (`ENABLE_OPENCODE=0` turns it off), see below. Its web UI can't run under a path, so the proxy serves it on a port of its own; `http://sandburg/opencode/` redirects there | – |
+| `http://sandburg/vllm/v1` | vLLM's OpenAI-compatible API (with `ENABLE_VLLM=1`), see [Optional services](#optional-services) | bearer token |
 | `http://sandburg/<service>/mcp` | MCP servers (`blender`, `freecad`, …), used by the plugin | bearer token |
 | `http://sandburg/health` | Which services are `up`, `starting`, `down` or `off` (JSON); HTTP 200 once every enabled service is up, 503 before | – |
 
@@ -113,11 +117,13 @@ The web terminal is zsh with oh-my-zsh and Powerlevel10k, starting in `/workspac
 
 As an alternative to Claude Code, the Sandburg can run [OpenCode](https://opencode.ai) itself: a coding agent with a web interface that works with any LLM (OpenRouter, OpenAI, Anthropic, Gemini, an OpenAI-compatible endpoint …). Nothing needs to be installed on your machine; a browser in the tailnet is enough.
 
-1. Set `ENABLE_OPENCODE=1` on the pod.
+1. OpenCode is on by default (`ENABLE_OPENCODE=0` turns it off).
 2. Open `http://sandburg:4096/` (or follow the OpenCode card on the dashboard). OpenCode works in `/workspace/projects`.
 3. Choose a provider and model in OpenCode and enter the API key. The key is stored on the volume. Alternatively, set the provider's usual variable on the pod, e.g. `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`.
 
 All enabled services are preconfigured as MCP servers, and OpenCode receives the same instructions as the plugin's skill (folders, which service for what), adapted for working on the pod. The agent also has a shell on the pod and works directly in `/workspace/projects`. You fetch results through the [file server](#5-exchange-files), and sessions persist on the volume under `/workspace/.sandburg/opencode`.
+
+**Local model:** with `ENABLE_VLLM=1`, the model served by [vLLM](#optional-services) on the pod is preconfigured as the provider "Sandburg (local)" and is OpenCode's default model, so OpenCode works without any cloud API. It answers once `http://sandburg/health` shows `vllm` as `up`; before that, requests to it fail. A model named in your own settings (below) stays the default, and the local one can still be picked in the model list. Keep the note on model choice below in mind: an 8B model handles simple tasks, not reliably all of the Sandburg's tools.
 
 Your own settings, such as a custom provider, belong in `/workspace/projects/opencode.json` (upload it through the file server). It is merged with the generated configuration. An example for an OpenAI-compatible endpoint (Ollama, vLLM, LM Studio …) that the pod can reach:
 
@@ -187,13 +193,19 @@ Also:
 
 ## Optional services
 
-<a id="comfyui-on-the-volume"></a>**ComfyUI on the volume:** On first start, ComfyUI's Python environment with PyTorch and the CUDA libraries (about 8 GB) is set up on the volume under `/workspace/.sandburg/comfyui-venv`. This takes a few minutes (log: `/var/log/sandburg/comfyui.log`). Until then, the ComfyUI tools report that ComfyUI is not reachable. Later starts only install what a newer ComfyUI needs. Voice uses the same PyTorch version, and uv shares the identical files of both environments through a cache in `/workspace/.cache/uv-torch`, so PyTorch is stored only once. If a new image brings a different PyTorch version, both environments are rebuilt on the next start, and packages installed by hand into them are lost.
+<a id="comfyui-on-the-volume"></a>**ComfyUI on the volume (`ENABLE_COMFYUI=1`):** On first start, ComfyUI's Python environment with PyTorch and the CUDA libraries (about 8 GB) is set up on the volume under `/workspace/.sandburg/comfyui-venv`. This takes a few minutes (log: `/var/log/sandburg/comfyui.log`). Until then, the ComfyUI tools report that ComfyUI is not reachable. Later starts only install what a newer ComfyUI needs. Voice uses the same PyTorch version, and uv shares the identical files of both environments through a cache in `/workspace/.cache/uv-torch`, so PyTorch is stored only once. If a new image brings a different PyTorch version, both environments are rebuilt on the next start, and packages installed by hand into them are lost.
 
 **Voice (`ENABLE_VOICE=1`):** On first start, a separate Python environment for the speech models is set up on the volume. This takes a few minutes (log: `/var/log/sandburg/voice-setup.log`). The first speech call downloads the models: two Qwen3-TTS models of about 4.5 GB each (one designs voices from a description, the other clones them) and, for transcription and timestamps, Whisper. After that they stay in GPU memory and are unloaded again after 10 minutes without a call, so ComfyUI and Blender get the memory back.
 
 - `speak`: text of any length to WAV or MP3 in English, German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese or Korean. The voice is one of four preset voices, a voice described in words ("deep, calm male voice, slightly husky"), or a voice cloned from a few seconds of audio. Described and cloned voices can be saved under a name and reused. A preset voice is designed once per language on first use, with a sample sentence in that language, and cloned from then on, so it always sounds the same. With `timestamps`, it also returns when each word is spoken, e.g. for subtitles in sync with the speech. Clone a voice only with the consent of the person it belongs to.
 - `list_voices`: the preset and saved voices.
 - `transcribe`: audio or video to text in any language Whisper knows, optionally as SRT subtitles.
+
+**vLLM (`ENABLE_VLLM=1`, needs an NVIDIA GPU):** serves a language model on the pod's GPU with an OpenAI-compatible API at `http://sandburg/vllm/v1`; the API key is the Sandburg token. Default model: [Qwen3-8B-FP8](https://huggingface.co/Qwen/Qwen3-8B-FP8) (Apache 2.0, about 9 GB), with tool calls. On first start, vLLM is installed in an environment of its own on the volume, `/workspace/.sandburg/vllm-venv` (about 5 GB; it needs a different PyTorch than ComfyUI and Voice, so it doesn't share their files), and the model is downloaded to `/workspace/.cache/huggingface`. This takes several minutes (log: `/var/log/sandburg/vllm.log`); `/health` shows `vllm` as `starting` until the model is loaded. To free the space, delete `/workspace/.sandburg/vllm-venv`, `/workspace/.cache/uv-vllm` and the model's folder under `/workspace/.cache/huggingface/hub`.
+
+- **Other models:** `VLLM_MODEL` takes a Hugging Face model id, e.g. `Qwen/Qwen3-14B-FP8`. Gated models need `HF_TOKEN`. `VLLM_ARGS` replaces the default options (tool call and reasoning parsers for Qwen3, `--max-model-len 32768`), so a model of another family brings its own; OpenCode's context limit follows `--max-model-len`.
+- **GPU memory:** vLLM reserves a fixed share of the GPU's total memory when it starts, `VLLM_GPU_MEMORY` (default `0.5`), and keeps it while it runs. ComfyUI, Blender and Voice share the rest, so on a 24 GB GPU FLUX.2 klein should still fit next to the default model. For heavy image or render work, lower the share or switch vLLM off. Larger GPUs fit larger models, e.g. `Qwen/Qwen3-14B-FP8` (about 16 GB) on 48 GB, or `Qwen/Qwen3-32B-FP8` (about 33 GB) with `VLLM_GPU_MEMORY=0.6` on 80 GB.
+- **Without a GPU** vLLM doesn't start; the log says so and everything else runs normally.
 
 **Image model for ComfyUI:** With ComfyUI enabled, [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (distilled, fp8, Apache 2.0) is downloaded once on first start, in the background, to `/workspace/comfyui/models` on the volume: diffusion model (4.1 GB), Qwen3-4B text encoder (8 GB) and VAE. ComfyUI starts without waiting for it (log: `/var/log/sandburg/comfyui-models-setup.log`). It makes a 1024×1024 image in 4 steps. The workflow `projects/comfyui/workflows/flux2-klein-t2i.json` is ready for `run_workflow`.
 
@@ -204,8 +216,12 @@ Also:
 | `TS_AUTHKEY` | – | Tailscale auth key; empty = Tailscale off |
 | `TS_HOSTNAME` | `sandburg` | Name in the tailnet |
 | `SANDBURG_TOKEN` | generated | Token for the MCP proxy (bearer). At least 16 characters, only `A-Z a-z 0-9 . _ ~ -` |
-| `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_COMFYUI`, `_DASHBOARD` | `1` | Disable individual services (`0`) |
-| `ENABLE_VOICE`, `ENABLE_OPENCODE`, `ENABLE_TERMINAL` | `0` | Enable optional services (`1`) |
+| `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_DASHBOARD`, `_OPENCODE`, `_TERMINAL` | `1` | Disable individual services (`0`) |
+| `ENABLE_COMFYUI`, `ENABLE_VOICE`, `ENABLE_VLLM` | `0` | Enable optional services (`1`) |
+| `VLLM_MODEL` | `Qwen/Qwen3-8B-FP8` | Model vLLM serves (Hugging Face id) |
+| `VLLM_GPU_MEMORY` | `0.5` | Share of the GPU's total memory vLLM reserves, greater than 0 and at most 1 |
+| `VLLM_ARGS` | tool call and reasoning parsers for Qwen3, `--max-model-len 32768` | Further `vllm serve` options; replaces the default entirely |
+| `HF_TOKEN` | – | Hugging Face token for gated models (vLLM) |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | – | API keys for OpenCode; can also be entered in its web UI |
 | `OPENCODE_CONFIG_FILE` | – | Only for `docker compose`: own OpenCode settings, e.g. `./opencode.jsonc` (see `opencode.jsonc.example`) |
 | `PROXY_PORT` | `8080` | Only for `docker compose`: host port of the reverse proxy (port 80 in the container), published on `127.0.0.1`. Replaces `DASHBOARD_PORT` |
@@ -217,7 +233,8 @@ Also:
 - **The tailnet is the login.** The web interfaces (dashboard, file server, desktop, ComfyUI, OpenCode, web terminal) have no password of their own: whoever is in your tailnet can open them, and for a local container whoever is on the same machine. Caddy only passes requests addressed to the Sandburg itself (its tailnet name, also with the `.ts.net` suffix, an IP address or `localhost`), so a web page you visit cannot reach them by pointing its own domain at it (DNS rebinding). Only MCP needs the token. OpenCode cannot run without a password, so it gets a random one at every start, and Caddy sends it along.
 - **The tailnet is the security boundary.** In userspace mode, Tailscale forwards every port listening on `127.0.0.1` into the tailnet. The web services and the VNC server therefore listen on `127.0.0.2` and are only reachable through the reverse proxy (ports 80, 443 and OpenCode's 4096). Still on `127.0.0.1`, and so reachable from the tailnet, are the internal bridges of Blender (9876) and FreeCAD (9875), which have no authentication of their own, and SPICEBridge's schematic viewer (`open_viewer`, port 8080 by default), which is protected by its own token. Restrict access to the pod to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls).
 - **OpenCode:** Whoever opens OpenCode has a shell on the pod through the agent, and the agent's shell can read the token and API keys from its environment.
-- **Web terminal:** It is a root shell on the pod, which can read the token and API keys like any other process on the pod. That is why it is off by default.
+- **vLLM:** Its API needs the token, like MCP. Only `/vllm/health` and `/vllm/metrics` are open; they show that a model runs and how busy it is, no content.
+- **Web terminal:** It is a root shell on the pod, which can read the token and API keys like any other process on the pod. It is on by default; set `ENABLE_TERMINAL=0` if not everyone in your tailnet should have it.
 - **Browser and third-party websites:** Third-party pages may try to slip instructions to Claude (prompt injection), and the same session has tools that execute code. The pod is an isolated, disposable environment, but still: don't store important logins (Google, banking, company accounts) in the pod's browser.
 - **Don't expose ports in RunPod,** and leave `BIND_ADDR` at `127.0.0.1`: the web interfaces have no passwords, so the tailnet must stay the only way in.
 - **Token on your machine:** The plugin also stores the token in `~/.config/sandburg/config` (readable only by you) so the `sandburg` command can use it.
@@ -228,7 +245,7 @@ Inside the container (RunPod web terminal, or `docker compose exec sandburg bash
 
 ```bash
 sandburg-status                         # processes, ports, proxy status, Tailscale, GPU
-tail -f /var/log/sandburg/blender.log   # or freecad.log, comfyui.log (incl. setup), comfyui-models-setup.log, voice-setup.log, opencode.log
+tail -f /var/log/sandburg/blender.log   # or freecad.log, comfyui.log (incl. setup), comfyui-models-setup.log, voice-setup.log, opencode.log, vllm.log
 supervisorctl -c /opt/sandburg/supervisord.conf restart blender
 ```
 
@@ -245,6 +262,7 @@ Locally: `sandburg status` checks whether the pod is reachable and the token is 
 - **Blender tools don't respond:** Check that port 9876 is listening. On the desktop, press `N` in Blender, open the *MCP for Blender* tab and click *Start MCP Server* if needed.
 - **FreeCAD tools don't respond:** Check that port 9875 is listening. On the desktop, open the *MCP Addon* workbench and click *Start RPC Server*. Close any first-run dialog that may be open.
 - **ComfyUI doesn't respond after the first start:** PyTorch is still being installed on the volume, see `comfyui.log`. Voice waits for this setup and vice versa.
+- **vLLM doesn't answer, or `/health` reads `down`:** `/health` lists which service failed; the overall status is `down` as soon as one enabled service is, even if everything else works. For `vllm`, see `vllm.log`: a model id that doesn't exist, a gated model without `HF_TOKEN`, or not enough free GPU memory (ComfyUI loaded a model first, or `VLLM_GPU_MEMORY` too small for the model). After three failed starts it stays down; fix the cause, then `supervisorctl -c /opt/sandburg/supervisord.conf restart vllm`.
 - **Voice doesn't respond:** Setup is still running or has failed, see `voice-setup.log`. The proxy retries the connection every 15 seconds.
 - **OpenCode is missing a service's tools:** OpenCode only connects to the MCP servers when it starts. Restart it (`supervisorctl … restart opencode`) once the service is ready. `/var/log/sandburg/opencode.log` lists the configured servers.
 - **Browser doesn't start:** A crashed browser sometimes leaves a profile lock behind. It is cleaned up on the next start. If all else fails, delete `/workspace/.sandburg/browser-profile`.
