@@ -53,7 +53,8 @@ From any device in your tailnet you can also open the following. The web interfa
 | OpenCode | `http://sandburg:4096/` | – |
 | Web terminal | `http://sandburg/terminal/` | – |
 | vLLM API (with `ENABLE_VLLM=1`) | `http://sandburg/vllm/v1` | token as API key |
-| Which services are up (JSON) | `http://sandburg/health` | – |
+| Which services are up (status page) | `http://sandburg/status` | – |
+| The same as JSON | `http://sandburg/health` | – |
 
 Everything goes through one reverse proxy on the pod. With HTTPS certificates enabled in your tailnet, the same paths also work at `https://sandburg.<your-tailnet>.ts.net/`.
 
@@ -81,7 +82,7 @@ Bugra Turan
 ## Version History
 
 * 0.1.0 (2026-11)
-    * One reverse proxy (Caddy) for everything: a path per service (`/files/`, `/vnc/`, `/comfyui/`, `/terminal/`, `/<service>/mcp`), HTTPS with a Tailscale certificate, and `/health` showing which services are up. Needs plugin 0.3.0
+    * One reverse proxy (Caddy) for everything: a path per service (`/files/`, `/vnc/`, `/comfyui/`, `/terminal/`, `/<service>/mcp`), HTTPS with a Tailscale certificate, and a status page at `/status` (JSON at `/health`) showing which services are up. Needs plugin 0.3.0
     * The web interfaces need no passwords any more: the tailnet is the login, and the proxy blocks requests for foreign host names
     * Dashboard with a card per enabled service, optional web terminal (zsh with Powerlevel10k)
     * ComfyUI comes with FLUX.2 [klein] 4B instead of the optional Hunyuan3D image-to-3D model

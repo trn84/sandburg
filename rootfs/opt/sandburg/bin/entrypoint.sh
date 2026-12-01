@@ -239,6 +239,13 @@ path_list="Sandburg – available paths:"$'\n'
     echo "    handle /health {"
     echo "        reverse_proxy ${BACKEND_ADDR}:9100"
     echo "    }"
+    # The same as a web page (rendered in the browser from /health)
+    echo "    handle /status {"
+    echo "        root * /opt/sandburg/status"
+    echo "        rewrite * /index.html"
+    echo "        header Cache-Control no-cache"
+    echo "        file_server"
+    echo "    }"
     echo "    @mcp path ${mcp_paths}"
     echo "    handle @mcp {"
     echo "        reverse_proxy ${BACKEND_ADDR}:9090 {"
@@ -307,7 +314,7 @@ path_list="Sandburg – available paths:"$'\n'
         echo "    }"
         path_list+="  /${name}/"$'\n'
     done
-    path_list+="  /<service>/mcp (MCP, bearer token)"$'\n'"  /health (which services are up)"
+    path_list+="  /<service>/mcp (MCP, bearer token)"$'\n'"  /health (which services are up)"$'\n'"  /status (the same as a web page)"
     if enabled ENABLE_DASHBOARD; then
         echo "    handle {"
         echo "        encode zstd gzip"
@@ -338,19 +345,26 @@ caddy validate --adapter caddyfile --config /run/sandburg/caddy-check.caddy > /d
 # --- Service list for /health ------------------------------------------------
 # The web services from the route table plus the dashboard, the MCP proxy and
 # the Blender/FreeCAD bridges, each with the effective on/off decision made
-# above. sandburg-health reads it; it holds no secrets.
-svc() { # name program addr port flag [readyz]
+# above. sandburg-health reads it; it holds no secrets. A model (vLLM's, which
+# start-vllm.sh serves under exactly this name) is listed only when enabled.
+svc() { # name program addr port flag [readyz] [model]
     local on=true
     if [ -n "$5" ] && ! enabled "$5"; then
         on=false
     fi
     jq -cn --arg n "$1" --arg p "$2" --arg a "$3" --argjson port "$4" --argjson on "${on}" \
-        --argjson readyz "${6:-false}" '{name: $n, program: $p, addr: $a, port: $port, enabled: $on, readyz: $readyz}'
+        --argjson readyz "${6:-false}" --arg model "${7:-}" \
+        '{name: $n, program: $p, addr: $a, port: $port, enabled: $on, readyz: $readyz}
+         + (if $on and $model != "" then {model: $model} else {} end)'
 }
 {
     for row in "${web_routes[@]}"; do
         IFS='|' read -r name port flag _ _ program <<< "${row}"
-        svc "${name}" "${program}" "${BACKEND_ADDR}" "${port}" "${flag}"
+        model=""
+        if [ "${name}" = vllm ]; then
+            model="${VLLM_MODEL:-}"
+        fi
+        svc "${name}" "${program}" "${BACKEND_ADDR}" "${port}" "${flag}" false "${model}"
     done
     svc dashboard mafl "${BACKEND_ADDR}" 3000 ENABLE_DASHBOARD
     svc mcp mcp-proxy "${BACKEND_ADDR}" 9090 "" true
@@ -392,6 +406,7 @@ servers="$(jq -r '.mcpServers | to_entries[] | select(.value.command != "/usr/lo
     fi
     echo " MCP: http://${host}/<service>/mcp  bearer token"
     echo " Health (which services are up): http://${host}/health"
+    echo " Status page: http://${host}/status"
     echo " Files (browser/WebDAV): http://${host}/files/"
     echo " Desktop (noVNC): http://${host}/vnc/"
     if enabled ENABLE_COMFYUI; then

@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sandburg Status</title>
+<!-- Status page: renders GET /health in the browser (served by Caddy at /status).
+     Self-contained: no external fonts, scripts or images. -->
+<style>
+  :root {
+    --bg: #f8f9fa;
+    --card: #ffffff;
+    --text: #212529;
+    --muted: #6c757d;
+    --border: #e9ecef;
+    --shadow: 0 15px 70px rgba(0, 0, 0, 0.08);
+    --up: #5cdd8b;
+    --starting: #f8a306;
+    --down: #dc3545;
+    --off: #6c757d;
+    --on-up: #0b3d1f;
+    --on-starting: #3d2700;
+    --on-down: #ffffff;
+    --on-off: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #090c10;
+      --card: #0d1117;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --border: #1c2128;
+      --shadow: 0 15px 70px rgba(0, 0, 0, 0.5);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 16px 48px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
+  header svg { width: 44px; height: 48px; flex: none; }
+  h1 { margin: 0; font-size: 28px; font-weight: 700; }
+  .banner {
+    display: flex; align-items: center; gap: 14px;
+    padding: 20px 24px; margin-bottom: 32px;
+    border-radius: 12px; box-shadow: var(--shadow);
+    font-size: 20px; font-weight: 700;
+  }
+  .banner svg { width: 32px; height: 32px; flex: none; }
+  .banner.up { background: var(--up); color: var(--on-up); }
+  .banner.starting { background: var(--starting); color: var(--on-starting); }
+  .banner.down { background: var(--down); color: var(--on-down); }
+  .banner.unavailable, .banner.loading { background: var(--off); color: var(--on-off); }
+  h2 { margin: 0 0 12px 4px; font-size: 18px; font-weight: 600; }
+  .group { margin-bottom: 28px; }
+  .card { background: var(--card); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 20px; border-top: 1px solid var(--border);
+  }
+  .row:first-child { border-top: 0; }
+  .name { min-width: 0; }
+  .label, .id, .note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .label { font-weight: 600; }
+  .id, .note { font-size: 13px; color: var(--muted); }
+  .badge {
+    flex: none; min-width: 76px; padding: 3px 12px;
+    border-radius: 999px; text-align: center; font-size: 13px; font-weight: 700;
+  }
+  .badge.up { background: var(--up); color: var(--on-up); }
+  .badge.starting { background: var(--starting); color: var(--on-starting); }
+  .badge.down { background: var(--down); color: var(--on-down); }
+  .badge.off { background: var(--off); color: var(--on-off); }
+  .stale .card { opacity: 0.45; }
+  footer { margin-top: 8px; text-align: center; font-size: 13px; color: var(--muted); }
+  footer a { color: inherit; }
+  noscript p { padding: 16px 20px; background: var(--card); border-radius: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="64 40 384 420" aria-hidden="true">
+      <defs>
+        <mask id="mcut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+          <rect width="512" height="512" fill="#fff"/>
+          <path d="M234 330 v-30 a22 22 0 0 1 44 0 v30 Z" fill="#000"/>
+          <g stroke="#000" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M128 258 H146 L160 272 V298"/>
+          </g>
+          <circle cx="128" cy="258" r="9" fill="#000"/>
+          <circle cx="160" cy="300" r="9" fill="#000"/>
+          <g stroke="#000" stroke-width="7" fill="none" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M367 252 L388 264 V288 L367 300 L346 288 V264 Z"/>
+            <path d="M346 264 L367 276 L388 264 M367 276 V300"/>
+          </g>
+          <g stroke="#000" stroke-width="6" fill="none" stroke-linejoin="round">
+            <path d="M236 192 L278 204 L252 240 Z"/>
+          </g>
+          <circle cx="236" cy="192" r="10" fill="#000"/>
+          <circle cx="278" cy="204" r="10" fill="#000"/>
+          <circle cx="252" cy="240" r="10" fill="#000"/>
+        </mask>
+      </defs>
+      <rect x="253" y="52" width="7" height="80" rx="3.5" fill="#D9772E"/>
+      <path d="M260 56 L318 74 L260 92 Z" fill="#1A8FA0"/>
+      <g fill="#D9772E" mask="url(#mcut)">
+        <path d="M94 410 L106 222 h12 v-26 h18 v26 h12 v-26 h18 v26 h12 L192 410 Z"/>
+        <path d="M320 410 L334 222 h12 v-26 h18 v26 h12 v-26 h18 v26 h12 L418 410 Z"/>
+        <path d="M194 410 L210 150 h14 v-28 h20 v28 h24 v-28 h20 v28 h14 L318 410 Z"/>
+      </g>
+      <g fill="#1A8FA0">
+        <circle cx="130" cy="402" r="46"/>
+        <circle cx="204" cy="372" r="56"/>
+        <circle cx="306" cy="366" r="60"/>
+        <circle cx="384" cy="400" r="48"/>
+        <rect x="76" y="394" width="360" height="54" rx="27"/>
+      </g>
+    </svg>
+    <h1>Sandburg Status</h1>
+  </header>
+
+  <noscript><p>This page needs JavaScript. The raw status is at <a href="/health">/health</a>.</p></noscript>
+
+  <div id="banner" class="banner loading" role="status">
+    <svg id="banner-icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
+    <span id="banner-text">Loading status…</span>
+  </div>
+
+  <div id="groups"></div>
+
+  <footer>
+    <span id="updated">Not updated yet</span> · refreshes every 10 s · <a href="/health">raw JSON</a>
+  </footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var REFRESH_MS = 10000;
+  var TIMEOUT_MS = 5000;
+
+  // Groups and labels (design D3). Names not listed here go to "Web interfaces"
+  // under their raw name, so a new route-table row shows up without a page edit.
+  var MCP_GROUP = { mcp: "MCP proxy", blender: "Blender bridge", freecad: "FreeCAD bridge" };
+  var LABELS = {
+    files: "Files", vnc: "Desktop (noVNC)", comfyui: "ComfyUI", opencode: "OpenCode",
+    terminal: "Terminal", vllm: "vLLM", dashboard: "Dashboard"
+  };
+  var BANNERS = {
+    up: "All systems operational",
+    starting: "Some services are starting",
+    down: "Some services are down",
+    unavailable: "Status unavailable"
+  };
+  var BADGES = { up: "Up", starting: "Starting", down: "Down", off: "Off" };
+  // Icon paths (24x24): check, clock, cross, question mark
+  var ICONS = {
+    up: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z",
+    starting: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7z",
+    down: "M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z",
+    unavailable: "M11 18h2v-2h-2v2zm1-16a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm0-14a4 4 0 0 0-4 4h2a2 2 0 1 1 4 0c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5a4 4 0 0 0-4-4z"
+  };
+
+  var lastUpdate = null;
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function setBanner(state) {
+    document.getElementById("banner").className = "banner " + state;
+    document.getElementById("banner-text").textContent = BANNERS[state];
+    var icon = document.getElementById("banner-icon");
+    while (icon.firstChild) icon.removeChild(icon.firstChild);
+    var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", ICONS[state]);
+    path.setAttribute("fill", "currentColor");
+    icon.appendChild(path);
+  }
+
+  function row(name, entry) {
+    // An entry is a state string, or an object: {status, unhealthy} for the
+    // MCP proxy, {status, model} for vLLM
+    var state = typeof entry === "string" ? entry : entry && entry.status;
+    if (!BADGES[state]) state = "down";
+    var r = el("div", "row");
+    var n = el("div", "name");
+    n.appendChild(el("span", "label", MCP_GROUP[name] || LABELS[name] || name));
+    n.appendChild(el("span", "id", name));
+    var unhealthy = entry && typeof entry === "object" && entry.unhealthy;
+    if (unhealthy && unhealthy.length) {
+      n.appendChild(el("span", "note", "Not connected yet: " + unhealthy.join(", ")));
+    }
+    var model = entry && typeof entry === "object" && entry.model;
+    if (model) {
+      n.appendChild(el("span", "note", "Model: " + model));
+    }
+    r.appendChild(n);
+    r.appendChild(el("span", "badge " + state, BADGES[state]));
+    return r;
+  }
+
+  function group(title, rows) {
+    var g = el("section", "group");
+    g.appendChild(el("h2", null, title));
+    var c = el("div", "card");
+    rows.forEach(function (r) { c.appendChild(r); });
+    g.appendChild(c);
+    return g;
+  }
+
+  function render(data) {
+    var web = [], mcp = [];
+    Object.keys(data.services).forEach(function (name) {
+      (MCP_GROUP[name] ? mcp : web).push(row(name, data.services[name]));
+    });
+    var groups = document.getElementById("groups");
+    while (groups.firstChild) groups.removeChild(groups.firstChild);
+    if (web.length) groups.appendChild(group("Web interfaces", web));
+    if (mcp.length) groups.appendChild(group("MCP & bridges", mcp));
+    groups.classList.remove("stale");
+    setBanner(BANNERS[data.status] && data.status !== "unavailable" ? data.status : "down");
+  }
+
+  function showUpdated() {
+    document.getElementById("updated").textContent = lastUpdate
+      ? "Last updated " + lastUpdate.toLocaleTimeString()
+      : "Not updated yet";
+  }
+
+  function unavailable() {
+    setBanner("unavailable");
+    document.getElementById("groups").classList.add("stale");
+  }
+
+  function refresh() {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, TIMEOUT_MS);
+    // 503 is the normal answer while starting or down: render its body too
+    fetch("/health", { cache: "no-store", signal: ctrl.signal })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (!data || typeof data.services !== "object" || data.services === null) throw new Error("not health JSON");
+        render(data);
+        lastUpdate = new Date();
+      })
+      .catch(unavailable)
+      .then(function () {
+        clearTimeout(timer);
+        showUpdated();
+        setTimeout(refresh, REFRESH_MS);
+      });
+  }
+
+  refresh();
+})();
+</script>
+</body>
+</html>
