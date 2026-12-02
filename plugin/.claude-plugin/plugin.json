@@ -1,7 +1,7 @@
 {
   "name": "sandburg",
   "displayName": "Sandburg",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Connects Claude Code to a Sandburg in the cloud: Blender, FreeCAD, KiCad, build123d, Inkscape, OpenModelica, ngspice, ComfyUI, a browser and speech output via MCP, plus file transfer.",
   "author": {
     "name": "Sandburg contributors"

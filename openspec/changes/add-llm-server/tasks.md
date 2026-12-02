@@ -1,53 +1,59 @@
 # Tasks
 
-Work happens on a new branch `feature/llm-server` based on `feature/web-terminal` (design D9). Checks marked "GPU pod" need a built x86_64 image (workflow dispatch with a tag, as for `:dev`) running on a pod with an NVIDIA GPU, e.g. RunPod.
+Work happens on branch `feature/vllm`, based on `main` (design D10). Checks marked "GPU pod" need a built x86_64 image (workflow dispatch with a tag, as for `:dev`) running on a pod with an NVIDIA GPU, e.g. RunPod. Checks marked "test container" run the image without a GPU (arm64 is fine for scripts that don't need CUDA).
 
+## 1. Service defaults
 
-> **Note from `add-reverse-proxy`:** once that change is in, the services listen on `BACKEND_ADDR` (`127.0.0.2`) behind Caddy instead of on `BIND_ADDR`. For this change that means: vLLM binds `--host "$BACKEND_ADDR"` (3.1); the API gets a `llm|8000||strip|` row in `web_routes` in `entrypoint.sh` (with the `ENABLE_LLM` flag), so it is `http://<host>/llm/v1`; no compose port (6.1) and no tunnel port (6.5); the dashboard card shows `http://${TS_HOSTNAME}/llm/v1` (5.1); and the OpenCode provider's `baseURL` is `http://127.0.0.2:8000/v1` (4.1). The branch base is `main`, not `feature/web-terminal`. Update tasks and specs with these before implementing.
-## 1. Defaults and enablement
+- [x] 1.1 Create the branch `feature/vllm` from `main`; verify `git log --oneline -1` shows the current `main` head (`b455411`)
+- [x] 1.2 `Dockerfile`: `ENABLE_COMFYUI=0`, `ENABLE_OPENCODE=1`, `ENABLE_TERMINAL=1` (Voice stays `0`) and the section comments; verify with `git diff Dockerfile`
+- [x] 1.3 Terminal switch reads like the others: drop the exact-`1` block in `entrypoint.sh` and use `enabled ENABLE_TERMINAL` in `start-terminal.sh`; verify `bash -n` on both and that `enabled` gives on for `1`, `true`, empty and unset and off for `0` and `no`
+- [x] 1.4 Docs for the new defaults: `.env.example`, README (service table, RunPod settings, interfaces, OpenCode steps, optional services, variables table, terminal security note), `docker-compose.yml` comments, `docs/runpod-template.md`, `docs/self-hosting.md`; verify `grep -rn "ENABLE_TERMINAL=1\|ENABLE_OPENCODE=1"` outside `openspec/` only finds the new defaults
+- [ ] 1.5 Test container without any `ENABLE_*` variable: verify `/health` shows `terminal` and `opencode` running and `comfyui` `off`, the dashboard has Terminal and OpenCode cards and no ComfyUI card, `comfyui-models-setup.log` says ComfyUI is disabled, nothing is created under `/workspace/.cache/uv-torch`, and the ComfyUI MCP service answers with the "enable it" placeholder; with `ENABLE_TERMINAL=0 ENABLE_OPENCODE=0` neither has a route (`/terminal/` 404) or card
+- [x] 1.6 README: add a short note on the changed defaults (ComfyUI now needs `ENABLE_COMFYUI=1`) where users upgrading will see it, e.g. the RunPod section; verify it matches the Dockerfile
 
-- [ ] 1.1 Create the branch from `feature/web-terminal`; verify `git log --oneline -1` shows the web terminal commits as base
-- [ ] 1.2 `Dockerfile`: add `ENABLE_LLM=0`, `VLLM_VERSION=0.34.0`, `LLM_MODEL=Qwen/Qwen3-8B-FP8`, `LLM_GPU_MEMORY=0.5`, `LLM_ARGS="--enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 --max-model-len 32768"`, `VLLM_NO_USAGE_STATS=1` to the `ENV` block and `8000` to `EXPOSE` and its comment; verify the Dockerfile parses with `podman build --target mafl`
-- [ ] 1.3 `entrypoint.sh`: add `ENABLE_LLM` to the known variables; normalise it to exactly `0`/`1`; with `1`, require `nvidia-smi -L` to succeed and `LLM_GPU_MEMORY` to be a number in (0, 1], otherwise log an ERROR naming the reason and export `ENABLE_LLM=0`; add a summary line with the API URL. Verify with a harness over the extracted block (stubbing `nvidia-smi`) for: unset, `0`, `true`, `1` without GPU, `1` with `LLM_GPU_MEMORY=0`, `1.5`, `abc`, `1` with GPU and `0.5` (expected: off ×7, on)
+## 2. Enablement
 
-## 2. Installation on the volume
+- [x] 2.1 `Dockerfile`: add `ENABLE_VLLM=0`, `VLLM_VERSION=0.34.0`, `VLLM_MODEL=Qwen/Qwen3-8B-FP8`, `VLLM_GPU_MEMORY=0.5`, `VLLM_ARGS="--enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 --max-model-len 32768"`, `VLLM_NO_USAGE_STATS=1` to the `ENV` block (no `EXPOSE` change); verify the Dockerfile parses with `podman build --target mafl`
+- [x] 2.2 `entrypoint.sh`: add `ENABLE_VLLM` to the known variables; if `enabled ENABLE_VLLM`, require `nvidia-smi -L` to succeed and `VLLM_GPU_MEMORY` to be a number in (0, 1], otherwise log an ERROR naming the reason; export exactly `ENABLE_VLLM=0`/`1`. Verify with a harness over the extracted block (stubbing `nvidia-smi`) for: unset with Dockerfile default `0`, `0`, `no`, `1` without GPU, `1` with `VLLM_GPU_MEMORY=0`, `1.5`, `abc`, `true` with GPU and `0.5`, `1` with GPU and `0.5` (expected: off ×7, on ×2), and that `VLLM_MODEL=x` triggers no typo warning
 
-- [ ] 2.1 Add `rootfs/opt/sandburg/bin/setup-llm.sh`: venv `/workspace/.sandburg/llm-venv`, `UV_CACHE_DIR=/workspace/.cache/uv-llm`, `uv pip install "vllm==${VLLM_VERSION}" --torch-backend=auto`, stamp with vLLM and Python versions, `uv cache prune` at the end; no `use_torch_cache`/`lock_torch_venvs`. Verify `bash -n`, and in an arm64 test container (no GPU needed for installing): first run installs and writes the stamp, a second run finishes in seconds without downloading, and a pre-existing `/workspace/.cache/uv-torch/<dir>` and `comfyui-venv` are untouched
-- [ ] 2.2 Document the volume usage (environment and model sizes, where to delete them) in README's optional services section; verify the paths match `setup-llm.sh`
+## 3. Installation and server process
 
-## 3. Server process
+- [x] 3.1 Add `rootfs/opt/sandburg/bin/setup-vllm.sh`: venv `/workspace/.sandburg/vllm-venv`, `UV_CACHE_DIR=/workspace/.cache/uv-vllm`, `uv pip install "vllm==${VLLM_VERSION}" --torch-backend=auto`, stamp with vLLM and Python versions, `uv cache prune` at the end; no `use_torch_cache`/`lock_torch_venvs`. Verify `bash -n`, and in the test container: first run installs and writes the stamp, a second run finishes in seconds without downloading, a pre-existing `/workspace/.cache/uv-torch/<dir>` and `comfyui-venv` are untouched, and whether `vllm --version` with `VLLM_MODEL` set logs an unknown-variable warning (record the result in design D3)
+- [x] 3.2 Add `rootfs/opt/sandburg/bin/start-vllm.sh`: `idle` unless `ENABLE_VLLM=1`; run `setup-vllm.sh`; copy `VLLM_MODEL`, `VLLM_GPU_MEMORY`, `VLLM_ARGS` into locals and `unset` them and `VLLM_VERSION`; `export VLLM_API_KEY="$SANDBURG_TOKEN"`; `exec vllm serve "$model" --host "$BACKEND_ADDR" --port 8000 --served-model-name "$model" --gpu-memory-utilization "$share" $args`; log model, address and share (never the key). Verify `bash -n` and that with `ENABLE_VLLM=0` it idles with one log line in the test container
+- [x] 3.3 Add `[program:vllm]` to `supervisord.conf` (log `/var/log/sandburg/vllm.log`, `startsecs=30`, default `startretries`, `stopasgroup`/`killasgroup`); verify in the test container that it idles when off and, with `ENABLE_VLLM=1` forced past the GPU check and a model that cannot load, ends as FATAL after three attempts instead of looping
+- [x] 3.4 Add port 8000 to the port list in `sandburg-status`; verify the output lists `127.0.0.2:8000` (GPU pod)
 
-- [ ] 3.1 Add `rootfs/opt/sandburg/bin/start-llm.sh`: `idle` unless `ENABLE_LLM=1`; run `setup-llm.sh`; `export VLLM_API_KEY="$SANDBURG_TOKEN"`; `exec` `vllm serve "$LLM_MODEL" --host "$BIND_ADDR" --port 8000 --served-model-name "$LLM_MODEL" --gpu-memory-utilization "$LLM_GPU_MEMORY" $LLM_ARGS`; log model, address and share (never the key). Verify `bash -n` and that with `ENABLE_LLM=0` it idles with one log line in the test container
-- [ ] 3.2 Add `[program:llm]` to `supervisord.conf` (log `/var/log/sandburg/llm.log`, `startsecs=30`, default `startretries`, `stopasgroup`/`killasgroup`); verify in the test container that it idles when off and, with a model that cannot load, ends as FATAL after three attempts instead of looping
-- [ ] 3.3 Add port 8000 to the port list in `sandburg-status`; verify the output lists it (GPU pod)
-- [ ] 3.4 GPU pod: verify the API scenarios from the spec: `/v1/models` gives 401 without or with a wrong key and lists `Qwen/Qwen3-8B-FP8` with the token; a chat completion works; a request with a function tool returns `tool_calls`; `nvidia-smi` shows at most about half the GPU memory; `ss -ltn` shows `BIND_ADDR:8000`; the token is not in `/var/log/sandburg/llm.log` or `ps` output
-- [ ] 3.5 GPU pod: verify failure handling: an invalid `LLM_MODEL` ends FATAL with vLLM's error in the log while the dashboard, files and MCP proxy keep working; a restart with the same volume starts without installing or downloading (log and timing)
+## 4. Reverse proxy route and status
 
-## 4. OpenCode provider
+- [x] 4.1 `entrypoint.sh`: add the route mode `stream` (like `strip`, but without `encode` and with `flush_interval -1` on `reverse_proxy`) and the row `vllm|8000|ENABLE_VLLM|stream||vllm` to `web_routes`; extend the mode comment. Verify with the entrypoint harness that the generated routes pass `caddy validate`, contain `handle_path /vllm/*` with `flush_interval -1` and no `encode` only when `ENABLE_VLLM=1`, and that the path list (no dashboard) shows `/vllm/`
+- [x] 4.2 Verify `/run/sandburg/services.json` lists `vllm` (program `vllm`, `127.0.0.2:8000`) with `enabled` matching the effective decision, and that `/health` reports `off` when disabled (test container)
+- [x] 4.3 GPU pod: verify the API scenarios from the spec through Caddy: `http://<host>/vllm/v1/models` gives 401 without or with a wrong key and lists `Qwen/Qwen3-8B-FP8` with the token; a chat completion works; `curl -N` with `"stream": true` prints chunks as they come (not all at the end); a request with a function tool returns `tool_calls`; `nvidia-smi` shows at most about half the GPU memory; `ss -ltn` shows `127.0.0.2:8000` only; the token is not in `/var/log/sandburg/vllm.log` or `ps` output; `/health` goes from `starting` to `up`
+- [ ] 4.4 GPU pod: verify failure handling: an invalid `VLLM_MODEL` ends FATAL with vLLM's error in the log, `/health` shows `vllm: down`, and the dashboard, files, OpenCode and MCP keep working; a restart with the same volume starts without installing or downloading (log and timing)
 
-- [ ] 4.1 `start-opencode.sh`: when `ENABLE_LLM=1`, add the "Sandburg (local)" provider (`package` openai-compatible, `baseURL` `http://127.0.0.1:8000/v1`, `apiKey` `{env:SANDBURG_TOKEN}`, the model with context limit taken from `--max-model-len` in `LLM_ARGS`, default 32768) and `model: {providerID: "sandburg", model: $LLM_MODEL}` to the generated config. Verify by running the extracted `jq` generation for `ENABLE_LLM=0` (no provider, no model key) and `1` (both present, no token value in the file)
-- [ ] 4.2 GPU pod with `ENABLE_OPENCODE=1`: verify the local model is the default for a new session, answers a prompt, and lists files in `/workspace/projects` through a tool call; with an own `OPENCODE_CONFIG_CONTENT` naming another model, that model is the default and the local one is still selectable
-- [ ] 4.3 Add a short "Local model" paragraph to the OpenCode section of the README (provider name, default, how to override); verify it matches the generated config
+## 5. OpenCode provider
 
-## 5. Dashboard card
+- [x] 5.1 `start-opencode.sh`: when `ENABLE_VLLM=1`, add the "Sandburg (local)" provider (`package` openai-compatible, `baseURL` `http://${BACKEND_ADDR}:8000/v1`, `apiKey` `{env:SANDBURG_TOKEN}`, the model with context limit taken from `--max-model-len` in `VLLM_ARGS`, default 32768) and `model: {providerID: "sandburg", model: $VLLM_MODEL}` to the generated config. Verify by running the extracted `jq` generation for `ENABLE_VLLM=0` (no provider, no model key) and `1` (both present, no token value in the file, context from a custom `--max-model-len 16384`), and load the `1` result with a local OpenCode 2 against a mock OpenAI-compatible server (as in design Context)
+- [ ] 5.2 GPU pod with OpenCode at its default: verify the local model is the default for a new session, answers a prompt, and lists files in `/workspace/projects` through a tool call; with an own `OPENCODE_CONFIG_CONTENT` naming another model, that model is the default and the local one is still selectable
+- [x] 5.3 Add a short "Local model" paragraph to the OpenCode section of the README (provider name, default, how to override, that it works once `/health` shows vLLM `up`); verify it matches the generated config
 
-- [ ] 5.1 Add the LLM card to `rootfs/opt/sandburg/mafl/config.template.json` in a new "APIs" group: flag `ENABLE_LLM`, title "LLM", description with `http://${TS_HOSTNAME}:8000/v1` and "API key: token", icon `mdi:brain`, no link. Verify with the dashboard generation harness that the card (and the group) appear only for an effective `ENABLE_LLM=1`, and that a local Mafl build loads the result
+## 6. Dashboard card
 
-## 6. Compose, environment and documentation
+- [x] 6.1 Add the vLLM card to `rootfs/opt/sandburg/mafl/config.template.json` in a new "APIs" group: flag `ENABLE_VLLM`, title "vLLM", description with `http://${HOST}/vllm/v1` and "API key: token", icon `mdi:brain`, no link. Verify with the dashboard generation harness that the card (and the group) appear only for an effective `ENABLE_VLLM=1`, and that a local Mafl build loads the result
 
-- [ ] 6.1 `docker-compose.yml`: publish `"${PUBLISH_ADDR:-127.0.0.1}:8000:8000"` with the other protected ports; verify with `uvx podman-compose config` (default `127.0.0.1:8000`, `PUBLISH_ADDR` respected)
-- [ ] 6.2 `.env.example`: `ENABLE_LLM=0` and commented `LLM_MODEL`, `LLM_GPU_MEMORY`, `LLM_ARGS`, `HF_TOKEN` with one-line explanations; verify the file still loads in `podman-compose config`
-- [ ] 6.3 `README.md`: interfaces list (`http://sandburg:8000/v1`, token as API key), environment table rows, a GPU memory paragraph (fixed share, effect on ComfyUI/Blender/Voice, larger models for 48–80 GB GPUs), Security note (token-protected; `/health` and `/metrics` open) and the RunPod never-expose list; verify every variable and path named exists in the code
-- [ ] 6.4 `TODOS.md`: remove the "An LLM on the pod's GPU" item (or reduce it to what stays open, e.g. sleep mode); verify the remaining text is accurate
-- [ ] 6.5 `docs/self-hosting.md`: port 8000 in the tunnel examples and `PUBLISH_ADDR` text; verify consistency with `docker-compose.yml`
+## 7. Environment and documentation
 
-## 7. Integration check on a GPU pod
+- [x] 7.1 `.env.example`: `ENABLE_VLLM=0` in the optional services and commented `VLLM_MODEL`, `VLLM_GPU_MEMORY`, `VLLM_ARGS`, `HF_TOKEN` with one-line explanations; verify the file still loads in `uvx podman-compose config`
+- [x] 7.2 `README.md`: service table row, interfaces list (`http://sandburg/vllm/v1`, token as API key), environment table rows, an optional-services paragraph (volume usage of `vllm-venv`, `uv-vllm` and the model, where to delete them; GPU memory: fixed share, effect on ComfyUI/Blender/Voice, larger models for 48–80 GB GPUs), Security note (token-protected; `/vllm/health` and `/vllm/metrics` open), troubleshooting (`/health` overall `down` when only vLLM failed); verify every variable and path named exists in the code
+- [x] 7.3 `docker-compose.yml` comment, `docs/self-hosting.md` and `docs/runpod-template.md`: the API path with `ENABLE_VLLM=1`; verify consistency with the route table
+- [x] 7.4 `TODOS.md`: remove the "An LLM on the pod's GPU" item (or reduce it to what stays open, e.g. sleep mode); verify the remaining text is accurate
 
-- [ ] 7.1 Build a tagged image (workflow dispatch, e.g. tag `llm`) and start it on a GPU pod with `ENABLE_LLM=1`, `ENABLE_OPENCODE=1`; verify first start (install, download, API up), dashboard LLM card, OpenCode default model, and a FLUX.2 image in ComfyUI while the model is loaded
-- [ ] 7.2 Verify on the same pod with `ENABLE_LLM` unset: no port 8000, no card, no provider, nothing new on the volume
-- [ ] 7.3 Record the GPU, driver version and timings (install, download, load) in the PR, and the driver requirement in the README if one shows up
+## 8. Integration check on a GPU pod
+
+- [x] 8.1 Build a tagged image (workflow dispatch, e.g. tag `vllm`) and start it on a GPU pod with `ENABLE_VLLM=1` and `ENABLE_COMFYUI=1`; verify first start (install, download, API up), dashboard vLLM card, OpenCode default model, and a FLUX.2 image in ComfyUI while the model is loaded
+- [ ] 8.2 Verify on the same pod with no `ENABLE_*` variables: no `/vllm/` route, no card, no provider, `/health` shows `vllm` and `comfyui` `off`, terminal and OpenCode running, nothing new on the volume
+- [ ] 8.3 Record the GPU, driver version and timings (install, download, load) and how well Qwen3-8B handles the Sandburg's tools in OpenCode in the PR, and the driver requirement in the README if one shows up
 
 ## Workflow follow-up
 
-- Open the PR against `feature/web-terminal` (retarget as the stack merges).
+- Open the PR against `main`; call out the changed defaults (BREAKING for pods relying on ComfyUI being on).
 - Archive the change after the PR is merged and the GPU pod checks pass.

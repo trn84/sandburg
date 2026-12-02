@@ -7,7 +7,7 @@ supervisorctl -c /opt/sandburg/supervisord.conf status
 echo
 echo "== Listening ports (Caddy on 80/443, services behind it on ${BACKEND_ADDR})"
 # No \b: the image's awk is mawk, which does not know it.
-ss -ltnp 2> /dev/null | awk 'NR==1 || /:(80|443|3000|9090|9100|8090|9876|9875|8188|5900|6080|4096|4097|7681)([^0-9]|$)/'
+ss -ltnp 2> /dev/null | awk 'NR==1 || /:(80|443|3000|9090|9100|8090|9876|9875|8188|5900|6080|4096|4097|7681|8000)([^0-9]|$)/'
 echo
 echo "== MCP proxy (through Caddy)"
 curl -fsS http://127.0.0.1/_readyz 2> /dev/null || curl -fsS "http://${BIND_ADDR:-127.0.0.1}/_readyz" 2> /dev/null || echo "not reachable through Caddy (direct: $(curl -fsS "http://${BACKEND_ADDR}:9090/_readyz" 2> /dev/null || echo "not reachable either"))"

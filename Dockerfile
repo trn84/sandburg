@@ -88,7 +88,7 @@ ARG SPICEBRIDGE_VERSION=1.3.0
 ARG OPENCODE_VERSION=2.3.2
 
 # Defaults of the documented settings (README, .env.example), plus image constants
-# such as TORCH_VERSION/TORCH_INDEX and QWEN_TTS_VERSION that belong to this build.
+# such as TORCH_VERSION/TORCH_INDEX, QWEN_TTS_VERSION and VLLM_VERSION that belong to this build.
 ENV DEBIAN_FRONTEND=noninteractive \
     TZ=Etc/UTC \
     LANG=C.UTF-8 \
@@ -109,7 +109,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     ENABLE_BLENDER=1 \
     ENABLE_FREECAD=1 \
     ENABLE_KICAD=1 \
-    ENABLE_COMFYUI=1 \
+    ENABLE_COMFYUI=0 \
     ENABLE_DASHBOARD=1 \
     ENABLE_BUILD123D=1 \
     ENABLE_INKSCAPE=1 \
@@ -117,8 +117,16 @@ ENV DEBIAN_FRONTEND=noninteractive \
     ENABLE_OPENMODELICA=1 \
     ENABLE_NGSPICE=1 \
     ENABLE_VOICE=0 \
-    ENABLE_OPENCODE=0 \
-    ENABLE_TERMINAL=0 \
+    ENABLE_OPENCODE=1 \
+    ENABLE_TERMINAL=1 \
+    ENABLE_VLLM=0 \
+    VLLM_VERSION=0.34.0 \
+    VLLM_MODEL=Qwen/Qwen3-8B-FP8 \
+    VLLM_GPU_MEMORY=0.5 \
+    VLLM_ARGS="--enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 --max-model-len 32768" \
+    VLLM_NO_USAGE_STATS=1 \
+    VLLM_CACHE_ROOT=/workspace/.cache/vllm \
+    TRITON_CACHE_DIR=/workspace/.cache/triton \
     QWEN_TTS_VERSION=0.1.1 \
     TORCH_VERSION=2.11.0 \
     TORCH_INDEX=https://download.pytorch.org/whl/cu128 \
@@ -136,7 +144,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl wget git xz-utils unzip jq gnupg openssl iproute2 procps \
         software-properties-common \
         supervisor xvfb x11vnc novnc websockify openbox x11-utils xauth \
-        python3 python3-venv python3-pip \
+        python3 python3-venv python3-pip python3-dev \
         libgl1 libegl1 libglx-mesa0 libgl1-mesa-dri libglu1-mesa libglvnd0 \
         libxi6 libxxf86vm1 libxfixes3 libxrender1 libxrandr2 libxinerama1 libxcursor1 \
         libxkbcommon0 libxkbcommon-x11-0 libsm6 libice6 libx11-xcb1 \
@@ -163,7 +171,7 @@ RUN curl -fsSL -o /tmp/caddy.tar.gz "https://github.com/caddyserver/caddy/releas
     && rm /tmp/caddy.tar.gz \
     && caddy version
 
-# --- Web terminal (optional: ENABLE_TERMINAL=1) -------------------------------
+# --- Web terminal (on by default, ENABLE_TERMINAL=0 turns it off) -------------
 # ttyd serves a root shell in the browser, so its binary is checked against a
 # pinned SHA-256 (from the release's SHA256SUMS). The shell is zsh with
 # oh-my-zsh, Powerlevel10k and zsh-autosuggestions from pinned commits.
@@ -308,7 +316,7 @@ RUN export UV_LINK_MODE=hardlink \
     && uv tool install --python /usr/bin/python3 /opt/sandburg/servers/disabled-mcp \
     && uv cache clean
 
-# --- OpenCode (agent with web UI, optional: ENABLE_OPENCODE=1) ---------------
+# --- OpenCode (agent with web UI, on by default, ENABLE_OPENCODE=0 turns it off)
 # A single binary; ripgrep backs its search tools (otherwise it downloads its own).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ripgrep \

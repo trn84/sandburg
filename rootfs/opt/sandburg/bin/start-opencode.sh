@@ -57,6 +57,36 @@ jq '{
 export OPENCODE_CONFIG="${config}"
 log "MCP servers: $(jq -r '.mcp.servers | keys | join(" ")' "${config}")"
 
+# --- Images through ComfyUI ---------------------------------------------------
+# With a provider that has image models (e.g. OPENROUTER_API_KEY), OpenCode
+# offers its own image tool, and models pick it instead of ComfyUI. While
+# ComfyUI is on, it is removed; own settings (below) can allow it again.
+if enabled ENABLE_COMFYUI; then
+    jq '. + {permission: {experimental_image_generate: "deny"}}' "${config}" > "${config}.new"
+    mv "${config}.new" "${config}"
+fi
+
+# --- The pod's own model (vLLM) as provider and default model ----------------
+# OpenCode talks to vLLM directly on the backend address. The context limit
+# follows --max-model-len in VLLM_ARGS. Own settings (below) still win.
+if [ "${ENABLE_VLLM:-0}" = 1 ]; then
+    context=32768
+    if [[ " ${VLLM_ARGS:-} " =~ [[:space:]]--max-model-len[=[:space:]]+([0-9]+)[[:space:]] ]]; then
+        context="${BASH_REMATCH[1]}"
+    fi
+    jq --arg model "${VLLM_MODEL}" --argjson context "${context}" '. + {
+        providers: {sandburg: {
+            name: "Sandburg (local)",
+            package: "@opencode/ai/providers/openai-compatible",
+            settings: {baseURL: "http://\(env.BACKEND_ADDR):8000/v1", apiKey: "{env:SANDBURG_TOKEN}"},
+            models: {($model): {name: $model, limit: {context: $context, output: 8192}}}
+        }},
+        model: {providerID: "sandburg", model: $model}
+    }' "${config}" > "${config}.new"
+    mv "${config}.new" "${config}"
+    log "Local model: ${VLLM_MODEL} (Sandburg (local), context ${context}), the default unless own settings name another"
+fi
+
 # --- Own settings from docker compose (OPENCODE_CONFIG_FILE) ------------------
 # JSONC, so jq can't merge it; OpenCode merges OPENCODE_CONFIG_CONTENT itself.
 # A variable set on the pod wins.

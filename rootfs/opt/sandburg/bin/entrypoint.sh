@@ -19,7 +19,8 @@ done
 # container falls back to its defaults, e.g. a generated token.
 known_vars=" SANDBURG_TOKEN SANDBURG_PROJECTS TS_AUTHKEY TS_HOSTNAME
     ENABLE_BLENDER ENABLE_FREECAD ENABLE_KICAD ENABLE_BUILD123D ENABLE_INKSCAPE ENABLE_BROWSER
-    ENABLE_OPENMODELICA ENABLE_NGSPICE ENABLE_COMFYUI ENABLE_VOICE ENABLE_OPENCODE ENABLE_DASHBOARD ENABLE_TERMINAL "
+    ENABLE_OPENMODELICA ENABLE_NGSPICE ENABLE_COMFYUI ENABLE_VOICE ENABLE_OPENCODE ENABLE_DASHBOARD ENABLE_TERMINAL
+    ENABLE_VLLM "
 known_vars="${known_vars//$'\n'/ }"
 while IFS= read -r name; do
     case "${known_vars}" in *" ${name} "*) continue ;; esac
@@ -47,19 +48,30 @@ if [[ ! "${SANDBURG_TOKEN}" =~ ^[A-Za-z0-9._~-]{16,}$ ]]; then
 fi
 export SANDBURG_TOKEN
 
-# --- Web terminal ------------------------------------------------------------
-# Decided once here for everything that follows (start script, proxy routes,
-# dashboard, summary). Only exactly "1" turns it on, because enabled() treats
-# unset as on and the terminal must default to off.
-[ "${ENABLE_TERMINAL:-0}" = 1 ] || ENABLE_TERMINAL=0
-export ENABLE_TERMINAL
-
 # --- OpenCode: internal password -------------------------------------------
 # OpenCode can't run without one. Only OpenCode and the reverse proxy know it;
 # the proxy sends it along, so nobody has to type it (see start-opencode.sh).
 if enabled ENABLE_OPENCODE; then
     (umask 077 && openssl rand -hex 24 > /run/sandburg/opencode-password)
 fi
+
+# --- vLLM --------------------------------------------------------------------
+# Decided once here for everything that follows (start script, proxy route,
+# /health, dashboard, OpenCode's provider, summary): it needs a GPU and a valid
+# memory share, otherwise it stays off and the rest of the pod starts normally.
+if enabled ENABLE_VLLM; then
+    ENABLE_VLLM=1
+    if ! nvidia-smi -L > /dev/null 2>&1; then
+        log "ERROR: ENABLE_VLLM=1, but vLLM needs an NVIDIA GPU and none is visible – vLLM stays off"
+        ENABLE_VLLM=0
+    elif ! awk -v v="${VLLM_GPU_MEMORY:-}" 'BEGIN { exit !(v ~ /^[0-9]*\.?[0-9]+$/ && v + 0 > 0 && v + 0 <= 1) }'; then
+        log "ERROR: VLLM_GPU_MEMORY=${VLLM_GPU_MEMORY:-} must be a number greater than 0 and at most 1 – vLLM stays off"
+        ENABLE_VLLM=0
+    fi
+else
+    ENABLE_VLLM=0
+fi
+export ENABLE_VLLM
 
 # --- Settings that no longer exist -------------------------------------------
 # The web interfaces lost their passwords (they are behind the reverse proxy,
@@ -175,6 +187,8 @@ fi
 # (program = its supervisord program, for /health)
 #   keep:  the app knows its prefix (/name/) and gets the full path
 #   strip: Caddy removes the prefix before passing the request on
+#   stream: like strip, but uncompressed and flushed at once, for APIs that
+#          stream their answers (server-sent events), as on the MCP route
 #   port:  the app can't run under a prefix; Caddy serves it on its own port
 #          and /name/ redirects there
 # start-caddy.sh wraps the generated routes in the HTTP (and HTTPS) site.
@@ -184,6 +198,7 @@ web_routes=(
     "comfyui|8188|ENABLE_COMFYUI|strip||comfyui"
     "opencode|4097|ENABLE_OPENCODE|port|4096|opencode"
     "terminal|7681|ENABLE_TERMINAL|keep||terminal"
+    "vllm|8000|ENABLE_VLLM|stream||vllm"
 )
 routes=/run/sandburg/caddy-routes.caddy
 ports=/run/sandburg/caddy-ports.caddy
@@ -224,6 +239,13 @@ path_list="Sandburg – available paths:"$'\n'
     echo "    handle /health {"
     echo "        reverse_proxy ${BACKEND_ADDR}:9100"
     echo "    }"
+    # The same as a web page (rendered in the browser from /health)
+    echo "    handle /status {"
+    echo "        root * /opt/sandburg/status"
+    echo "        rewrite * /index.html"
+    echo "        header Cache-Control no-cache"
+    echo "        file_server"
+    echo "    }"
     echo "    @mcp path ${mcp_paths}"
     echo "    handle @mcp {"
     echo "        reverse_proxy ${BACKEND_ADDR}:9090 {"
@@ -247,6 +269,16 @@ path_list="Sandburg – available paths:"$'\n'
                     echo "    redir /vnc/ /vnc/vnc.html?path=vnc/websockify&autoconnect=1&resize=remote"
                 fi
                 echo "    handle_path /${name}/* {"
+                ;;
+            stream)
+                echo "    redir /${name} /${name}/"
+                echo "    handle_path /${name}/* {"
+                echo "        reverse_proxy ${BACKEND_ADDR}:${port} {"
+                echo "            flush_interval -1"
+                echo "        }"
+                echo "    }"
+                path_list+="  /${name}/"$'\n'
+                continue
                 ;;
             port)
                 echo "    redir /${name}* http://{host}:${public}/"
@@ -282,7 +314,7 @@ path_list="Sandburg – available paths:"$'\n'
         echo "    }"
         path_list+="  /${name}/"$'\n'
     done
-    path_list+="  /<service>/mcp (MCP, bearer token)"$'\n'"  /health (which services are up)"
+    path_list+="  /<service>/mcp (MCP, bearer token)"$'\n'"  /health (which services are up)"$'\n'"  /status (the same as a web page)"
     if enabled ENABLE_DASHBOARD; then
         echo "    handle {"
         echo "        encode zstd gzip"
@@ -313,19 +345,26 @@ caddy validate --adapter caddyfile --config /run/sandburg/caddy-check.caddy > /d
 # --- Service list for /health ------------------------------------------------
 # The web services from the route table plus the dashboard, the MCP proxy and
 # the Blender/FreeCAD bridges, each with the effective on/off decision made
-# above. sandburg-health reads it; it holds no secrets.
-svc() { # name program addr port flag [readyz]
+# above. sandburg-health reads it; it holds no secrets. A model (vLLM's, which
+# start-vllm.sh serves under exactly this name) is listed only when enabled.
+svc() { # name program addr port flag [readyz] [model]
     local on=true
     if [ -n "$5" ] && ! enabled "$5"; then
         on=false
     fi
     jq -cn --arg n "$1" --arg p "$2" --arg a "$3" --argjson port "$4" --argjson on "${on}" \
-        --argjson readyz "${6:-false}" '{name: $n, program: $p, addr: $a, port: $port, enabled: $on, readyz: $readyz}'
+        --argjson readyz "${6:-false}" --arg model "${7:-}" \
+        '{name: $n, program: $p, addr: $a, port: $port, enabled: $on, readyz: $readyz}
+         + (if $on and $model != "" then {model: $model} else {} end)'
 }
 {
     for row in "${web_routes[@]}"; do
         IFS='|' read -r name port flag _ _ program <<< "${row}"
-        svc "${name}" "${program}" "${BACKEND_ADDR}" "${port}" "${flag}"
+        model=""
+        if [ "${name}" = vllm ]; then
+            model="${VLLM_MODEL:-}"
+        fi
+        svc "${name}" "${program}" "${BACKEND_ADDR}" "${port}" "${flag}" false "${model}"
     done
     svc dashboard mafl "${BACKEND_ADDR}" 3000 ENABLE_DASHBOARD
     svc mcp mcp-proxy "${BACKEND_ADDR}" 9090 "" true
@@ -367,6 +406,7 @@ servers="$(jq -r '.mcpServers | to_entries[] | select(.value.command != "/usr/lo
     fi
     echo " MCP: http://${host}/<service>/mcp  bearer token"
     echo " Health (which services are up): http://${host}/health"
+    echo " Status page: http://${host}/status"
     echo " Files (browser/WebDAV): http://${host}/files/"
     echo " Desktop (noVNC): http://${host}/vnc/"
     if enabled ENABLE_COMFYUI; then
@@ -380,6 +420,10 @@ servers="$(jq -r '.mcpServers | to_entries[] | select(.value.command != "/usr/lo
     fi
     if enabled ENABLE_VOICE; then
         echo " Voice: set up on first start (log: /var/log/sandburg/voice-setup.log)"
+    fi
+    if enabled ENABLE_VLLM; then
+        echo " vLLM API (${VLLM_MODEL}): http://${host}/vllm/v1  API key: token"
+        echo "   ready once /health shows vllm up (log: /var/log/sandburg/vllm.log)"
     fi
     echo "=================================================================="
 }
