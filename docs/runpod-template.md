@@ -31,7 +31,7 @@ The template reads them as `{{ RUNPOD_SECRET_ts_authkey }}` and `{{ RUNPOD_SECRE
    * **GPU:** any NVIDIA GPU. 24 GB of VRAM or more leaves room for ComfyUI and Blender at the same time.
    * **Volume:** keep the template's volume (100 GB at `/workspace`). It holds your projects, the models (about 32 GB with speech output) and the browser profile. Attach a network volume instead if your data should survive terminating the pod.
    * **Ports:** expose none. Everything goes through Tailscale.
-   * **Optional variables:** `ENABLE_COMFYUI=1`, `ENABLE_VOICE=1`, `ENABLE_VLLM=1` (model: `VLLM_MODEL`), an API key for OpenCode such as `OPENROUTER_API_KEY` (best as a secret too), `ENABLE_OPENCODE=0` or `ENABLE_TERMINAL=0` to switch those off, `ENABLE_BLENDER=0`, `ENABLE_KICAD=0` … to switch off services you don't need, `TS_HOSTNAME` for a different name in your tailnet (default `sandburg`).
+   * **Optional variables:** `ENABLE_COMFYUI=1` (options: `COMFYUI_ARGS`, e.g. `--fast`), `ENABLE_VOICE=1`, `ENABLE_VLLM=1` (model: `VLLM_MODEL`), an API key for OpenCode such as `OPENROUTER_API_KEY` (best as a secret too), `ENABLE_OPENCODE=0` or `ENABLE_TERMINAL=0` to switch those off, `ENABLE_BLENDER=0`, `ENABLE_KICAD=0` … to switch off services you don't need, `TS_HOSTNAME` for a different name in your tailnet (default `sandburg`).
 2. Wait for the first start. With `ENABLE_COMFYUI=1`, PyTorch (about 8 GB) and FLUX.2 klein (about 12.5 GB) are downloaded to the volume once; later starts are fast.
 3. Connect Claude Code on your machine:
 

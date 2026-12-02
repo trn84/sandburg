@@ -210,6 +210,8 @@ Also:
 
 **Image model for ComfyUI:** With ComfyUI enabled, [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (distilled, fp8, Apache 2.0) is downloaded once on first start, in the background, to `/workspace/comfyui/models` on the volume: diffusion model (4.1 GB), Qwen3-4B text encoder (8 GB) and VAE. ComfyUI starts without waiting for it (log: `/var/log/sandburg/comfyui-models-setup.log`). It makes a 1024×1024 image in 4 steps. The workflow `projects/comfyui/workflows/flux2-klein-t2i.json` is ready for `run_workflow`.
 
+**ComfyUI options:** `COMFYUI_ARGS` adds options to ComfyUI's command line, separated by spaces, e.g. `--fast` on GPUs with FP8 support (L40S, H100, RTX PRO 6000) or `--lowvram` on small GPUs. `--listen` and `--port` can't be changed this way, because the proxy and the MCP server need them; without a GPU, `--cpu` is added anyway. An option ComfyUI doesn't know stops it from starting: `/health` then shows `comfyui` as `down`, and `comfyui.log` names the option.
+
 ## Configuration (environment variables)
 
 | Variable | Default | Meaning |
@@ -219,6 +221,7 @@ Also:
 | `SANDBURG_TOKEN` | generated | Token for the MCP proxy (bearer). At least 16 characters, only `A-Z a-z 0-9 . _ ~ -` |
 | `ENABLE_BLENDER`, `_FREECAD`, `_KICAD`, `_BUILD123D`, `_INKSCAPE`, `_OPENMODELICA`, `_NGSPICE`, `_BROWSER`, `_DASHBOARD`, `_OPENCODE`, `_TERMINAL` | `1` | Disable individual services (`0`) |
 | `ENABLE_COMFYUI`, `ENABLE_VOICE`, `ENABLE_VLLM` | `0` | Enable optional services (`1`) |
+| `COMFYUI_ARGS` | – | Further ComfyUI options, e.g. `--fast`; `--listen` and `--port` stay fixed |
 | `VLLM_MODEL` | `Qwen/Qwen3-8B-FP8` | Model vLLM serves (Hugging Face id) |
 | `VLLM_GPU_MEMORY` | `0.5` | Share of the GPU's total memory vLLM reserves, greater than 0 and at most 1 |
 | `VLLM_ARGS` | tool call and reasoning parsers for Qwen3, `--max-model-len 32768` | Further `vllm serve` options; replaces the default entirely |
