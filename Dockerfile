@@ -62,6 +62,8 @@ FROM ubuntu:24.04
 
 # --- Versions (all overridable via --build-arg) ------------------------------
 ARG BLENDER_VERSION=5.2.3
+# From https://download.blender.org/release/Blender<series>/blender-<version>.sha256
+ARG BLENDER_SHA256=78486c018b4443efe5e75ab54c290ed8c15abafd249b862c2c9ce2530a918eec
 ARG BLENDER_MCP_VERSION=2.2.4
 ARG FREECAD_VERSION=1.1.4
 ARG FREECAD_URL=https://github.com/FreeCAD/FreeCAD/releases/download/${FREECAD_VERSION}/FreeCAD_${FREECAD_VERSION}-Linux-x86_64-py311.AppImage
@@ -204,9 +206,20 @@ RUN add-apt-repository -y "ppa:kicad/${KICAD_PPA}" \
     && python3 -c "import pcbnew; print('pcbnew', pcbnew.Version())"
 
 # --- Blender ------------------------------------------------------------------
+# download.blender.org answers GitHub's runners with 403, so fall back to
+# mirrors; the checksum makes any of them safe to use.
 RUN series="${BLENDER_VERSION%.*}" \
-    && curl -fL "https://download.blender.org/release/Blender${series}/blender-${BLENDER_VERSION}-linux-x64.tar.xz" \
-        | tar -xJ -C /opt \
+    && file="blender-${BLENDER_VERSION}-linux-x64.tar.xz" \
+    && for base in https://download.blender.org \
+                   https://ftp.halifax.rwth-aachen.de/blender \
+                   https://mirrors.ocf.berkeley.edu/blender \
+                   https://mirror.clarkson.edu/blender; do \
+           curl -fL --retry 3 -o "/tmp/${file}" "${base}/release/Blender${series}/${file}" && break; \
+           rm -f "/tmp/${file}"; \
+       done \
+    && echo "${BLENDER_SHA256}  /tmp/${file}" | sha256sum -c - \
+    && tar -xJf "/tmp/${file}" -C /opt \
+    && rm "/tmp/${file}" \
     && mv "/opt/blender-${BLENDER_VERSION}-linux-x64" /opt/blender \
     && ln -s /opt/blender/blender /usr/local/bin/blender \
     && blender --version
