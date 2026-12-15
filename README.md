@@ -16,6 +16,11 @@
   </picture>
 </p>
 
+<p align="center">
+  <img src="assets/dashboard.png" alt="The Sandburg's dashboard at http://sandburg/: cards for the web interfaces (Files, Desktop, ComfyUI, OpenCode, Terminal, Status) and the MCP services (MCP proxy, Blender, FreeCAD, KiCad, build123d, Inkscape, OpenModelica, ngspice, Browser, Voice)" width="900">
+</p>
+<p align="center"><em>The dashboard at <code>http://sandburg/</code> links to every web interface and lists the MCP services.</em></p>
+
 ## What's inside
 
 | Service | What it does | MCP server | Default |
