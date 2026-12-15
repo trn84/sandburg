@@ -2,6 +2,4 @@
 __pycache__/
 .env
 workspace/
-output/*
-!output/.gitkeep
 opencode.jsonc
