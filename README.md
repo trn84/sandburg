@@ -74,6 +74,8 @@ Tailscale runs in userspace mode and needs neither `/dev/net/tun` nor extra priv
 
 The text for the template's README field, also for a public template, is in [docs/runpod-template.md](docs/runpod-template.md).
 
+**On Vast.ai instead:** the same image runs there; template, secrets and storage work differently. See [docs/vast-template.md](docs/vast-template.md).
+
 After the first start the token is stored in `/workspace/.sandburg-token`, unless you set `SANDBURG_TOKEN` yourself. With a volume, the token, browser profile, projects and models persist across restarts. The Tailscale node does not: each start joins as a new ephemeral node under the same name, and the pod leaves the tailnet as soon as it stops.
 
 ## 4. Connect Claude Code
@@ -237,12 +239,12 @@ Also:
 - **vLLM:** Its API needs the token, like MCP. Only `/vllm/health` and `/vllm/metrics` are open; they show that a model runs and how busy it is, no content.
 - **Web terminal:** It is a root shell on the pod, which can read the token and API keys like any other process on the pod. It is on by default; set `ENABLE_TERMINAL=0` if not everyone in your tailnet should have it.
 - **Browser and third-party websites:** Third-party pages may try to slip instructions to Claude (prompt injection), and the same session has tools that execute code. The pod is an isolated, disposable environment, but still: don't store important logins (Google, banking, company accounts) in the pod's browser.
-- **Don't expose ports in RunPod,** and leave `BIND_ADDR` at `127.0.0.1`: the web interfaces have no passwords, so the tailnet must stay the only way in.
+- **Don't expose ports in RunPod or Vast.ai,** and leave `BIND_ADDR` at `127.0.0.1`: the web interfaces have no passwords, so the tailnet must stay the only way in.
 - **Token on your machine:** The plugin also stores the token in `~/.config/sandburg/config` (readable only by you) so the `sandburg` command can use it.
 
 ## Troubleshooting
 
-Inside the container (RunPod web terminal, or `docker compose exec sandburg bash`):
+Inside the container (RunPod web terminal, the Sandburg's own web terminal at `http://sandburg/terminal/`, or `docker compose exec sandburg bash`):
 
 ```bash
 sandburg-status                         # processes, ports, proxy status, Tailscale, GPU
@@ -277,6 +279,7 @@ Locally: `sandburg status` checks whether the pod is reachable and the token is 
 | `servers/` | Custom MCP servers: Inkscape, OpenModelica, Voice, placeholder for disabled services |
 | `plugin/`, `.claude-plugin/marketplace.json` | Claude Code plugin and its catalog |
 | `client/mcp.json.example` | Manual setup without the plugin |
+| `docs/runpod-template.md`, `docs/vast-template.md` | Template texts and setup for RunPod and Vast.ai |
 | `docs/self-hosting.md` | Running locally or on your own server |
 | `.github/workflows/build.yml` | Image build to GHCR |
 

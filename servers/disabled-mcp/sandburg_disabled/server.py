@@ -17,8 +17,8 @@ from mcp.server.mcpserver import MCPServer
 def build(service: str, env_var: str) -> MCPServer:
     message = (
         f"The Sandburg service '{service}' is disabled. To enable it, set the "
-        f"environment variable {env_var}=1 on the pod (on RunPod in the template under "
-        "Environment Variables) and restart the pod."
+        f"environment variable {env_var}=1 on the pod (on RunPod or Vast.ai in the "
+        "template's environment variables) and restart the pod."
     )
     server = MCPServer(name=f"sandburg-{service}-disabled", instructions=message)
 
