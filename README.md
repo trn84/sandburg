@@ -35,6 +35,8 @@
 | **Browser** (Chromium) | Operate websites, download files straight to the pod, view your own HTML output | [Playwright MCP](https://github.com/microsoft/playwright-mcp) 0.0.83 | on |
 | **ComfyUI** | Generate images with FLUX.2 [klein] 4B (downloaded on first start) or your own models | [comfy-mcp](https://github.com/Comfy-Org/comfy-mcp) 0.10.0 (official) | off |
 | **Voice** | Speech output in 10 languages (incl. German) with preset, described or cloned voices, transcription and subtitles | custom server (`servers/voice-mcp`) with [Qwen3-TTS](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) and Whisper | off |
+| **OpenCode** 2.3.2 | An agent in the browser for any LLM (a cloud API, or vLLM on the pod) that works with all of the Sandburg's MCP servers, see [OpenCode in the browser](#opencode-in-the-browser) | no MCP server: uses the others, web UI at `http://sandburg:4096/` | on |
+| **Web terminal** ([ttyd](https://github.com/tsl0922/ttyd) 1.7.7) | zsh with Powerlevel10k in the browser, as root on the pod | no MCP server: `/terminal/` | on |
 | **vLLM** | A language model on the pod's GPU (Qwen3-8B by default) with an OpenAI-compatible API, preconfigured in OpenCode | no MCP server: API at `/vllm/v1`, [vLLM](https://github.com/vllm-project/vllm) 0.34.0 | off |
 
 Blender, FreeCAD and the browser run visibly on a virtual desktop. You can watch them in your browser via noVNC and step in when needed. A disabled service stays visible in the plugin and tells Claude how to enable it.
