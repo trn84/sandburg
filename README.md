@@ -59,13 +59,62 @@ The image is large (roughly 11 GB, mostly FreeCAD, build123d, Blender and Chromi
 
 ## 2. Create a Tailscale auth key
 
-Create a key at <https://login.tailscale.com/admin/settings/keys>:
+First add the tag `tag:sandburg` to your tailnet's policy, see [Restricting the Sandburg with an ACL](#restricting-the-sandburg-with-an-acl) below. Then create a key at <https://login.tailscale.com/admin/settings/keys>:
 
 - **Reusable**, so every new pod can join.
 - **Ephemeral**, so pods that were killed without shutting down disappear from the tailnet after 30–60 minutes. A pod that is stopped normally logs out and disappears at once.
-- Optionally a **tag** such as `tag:sandburg`, to restrict access to your devices via ACL.
+- **Tags:** `tag:sandburg`. The pod then joins as a tagged device instead of one of yours, and the ACL below applies to it.
 
 Tailscale runs in userspace mode and needs neither `/dev/net/tun` nor extra privileges.
+
+### Restricting the Sandburg with an ACL
+
+Tailscale's default policy lets every device in your tailnet reach every other one on every port. For the Sandburg that is too much in both directions: the pod could reach your laptops and servers, and your devices could reach the pod's internal ports, such as the Blender (9876) and FreeCAD (9875) bridges, which have no authentication. GPU clouds add a third risk: whoever runs the host can read the container's environment, including `TS_AUTHKEY`.
+
+Under **Access controls** (<https://login.tailscale.com/admin/acls/file>), declare the tag and replace the default grant `{"src": ["*"], "dst": ["*"], "ip": ["*"]}` with these two:
+
+```jsonc
+"tagOwners": {
+  "tag:sandburg": ["autogroup:admin"],
+},
+
+"grants": [
+  // Your own devices reach each other as before.
+  {"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+
+  // The Sandburg only through the reverse proxy (80/443) and OpenCode (4096).
+  // No rule has tag:sandburg as its source, so the Sandburg can't connect to anything.
+  {"src": ["autogroup:member"], "dst": ["tag:sandburg"], "ip": ["tcp:80", "tcp:443", "tcp:4096"]},
+],
+```
+
+Leave the other sections of the policy (`ssh`, `nodeAttrs` …) as they are. Optionally, a test checks the rules on every save (use the e-mail address you log into Tailscale with):
+
+```jsonc
+"tests": [
+  {
+    "src":    "you@example.com",
+    "accept": ["tag:sandburg:80", "tag:sandburg:443", "tag:sandburg:4096"],
+    "deny":   ["tag:sandburg:9876", "tag:sandburg:9875"],
+  },
+],
+```
+
+What this does:
+
+- **Your devices** reach the dashboard, all web interfaces, MCP, OpenCode and the vLLM API, all of which go through ports 80, 443 and 4096. The plugin needs nothing else.
+- **The Sandburg** can't open connections to any of your devices; it can only answer theirs. A machine someone joins with a stolen auth key gets the same tag and can't reach anything either.
+- **The internal ports** (Blender's and FreeCAD's bridges, everything else on the pod's `127.0.0.1`) are closed to the tailnet. For SPICEBridge's schematic viewer (`open_viewer`), add `"tcp:8080"`.
+
+Before you save, check three things, since the default grant also covered them:
+
+- **Devices that already carry a tag** (e.g. a server) aren't covered by `autogroup:self` and need rules of their own.
+- **An exit node or subnet router** needs its own grant: `{"src": ["autogroup:member"], "dst": ["autogroup:internet"], "ip": ["*"]}` for the exit node, and the subnet as `dst` (e.g. `["192.168.1.0/24"]`) for the router. In the admin console, such devices are labelled **Exit Node** or **Subnets**.
+- **Other people in your tailnet** are members too and reach the Sandburg. To keep it to yourself, write your e-mail address instead of `autogroup:member` in the second grant.
+
+After the next start, the pod shows up under **Machines** with the tag `tag:sandburg`. If it shows your account instead, it joined with a key without the tag, and the ACL doesn't apply to it: create a tagged key, use it as `TS_AUTHKEY` and revoke the old one. Do the same, and use a new `SANDBURG_TOKEN`, if you stop trusting a host: someone holding the key could join a machine named `sandburg` while your pod is off, and the plugin would send it the token.
+
+A Sandburg on your own server ([docs/self-hosting.md](docs/self-hosting.md)) gets a tagged key as well, so the same rules apply to it.
 
 ## 3. RunPod template
 
@@ -241,7 +290,7 @@ Also:
 
 - **Python execution:** Several services run arbitrary Python code (`execute_blender_code`, `execute_code` in FreeCAD, build123d), and OpenModelica's `run_script` can call shell commands via `system()`. Anyone who can reach the proxy and has the token effectively has a shell on the pod.
 - **The tailnet is the login.** The web interfaces (dashboard, file server, desktop, ComfyUI, OpenCode, web terminal) have no password of their own: whoever is in your tailnet can open them, and for a local container whoever is on the same machine. Caddy only passes requests addressed to the Sandburg itself (its tailnet name, also with the `.ts.net` suffix, an IP address or `localhost`), so a web page you visit cannot reach them by pointing its own domain at it (DNS rebinding). Only MCP needs the token. OpenCode cannot run without a password, so it gets a random one at every start, and Caddy sends it along.
-- **The tailnet is the security boundary.** In userspace mode, Tailscale forwards every port listening on `127.0.0.1` into the tailnet. The web services and the VNC server therefore listen on `127.0.0.2` and are only reachable through the reverse proxy (ports 80, 443 and OpenCode's 4096). Still on `127.0.0.1`, and so reachable from the tailnet, are the internal bridges of Blender (9876) and FreeCAD (9875), which have no authentication of their own, and SPICEBridge's schematic viewer (`open_viewer`, port 8080 by default), which is protected by its own token. Restrict access to the pod to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls).
+- **The tailnet is the security boundary.** In userspace mode, Tailscale forwards every port listening on `127.0.0.1` into the tailnet. The web services and the VNC server therefore listen on `127.0.0.2` and are only reachable through the reverse proxy (ports 80, 443 and OpenCode's 4096). Still on `127.0.0.1`, and so reachable from the tailnet unless an ACL closes them, are the internal bridges of Blender (9876) and FreeCAD (9875), which have no authentication of their own, and SPICEBridge's schematic viewer (`open_viewer`, port 8080 by default), which is protected by its own token. The ACL in [Restricting the Sandburg with an ACL](#restricting-the-sandburg-with-an-acl) opens only ports 80, 443 and 4096 to your own devices and keeps the pod from reaching anything in your tailnet.
 - **OpenCode:** Whoever opens OpenCode has a shell on the pod through the agent, and the agent's shell can read the token and API keys from its environment.
 - **vLLM:** Its API needs the token, like MCP. Only `/vllm/health` and `/vllm/metrics` are open; they show that a model runs and how busy it is, no content.
 - **Web terminal:** It is a root shell on the pod, which can read the token and API keys like any other process on the pod. It is on by default; set `ENABLE_TERMINAL=0` if not everyone in your tailnet should have it.

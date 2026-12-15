@@ -20,7 +20,7 @@ Source and full documentation: <https://github.com/trn84/sandburg>
 
 | Secret name | Value |
 |---|---|
-| `ts_authkey` | A Tailscale auth key from <https://login.tailscale.com/admin/settings/keys>. Tick **Reusable** and **Ephemeral**. |
+| `ts_authkey` | A Tailscale auth key from <https://login.tailscale.com/admin/settings/keys>. Tick **Reusable** and **Ephemeral**, and give it the tag `tag:sandburg` (see [Security](#security)). |
 | `sandburg_token` | A long random string, e.g. the output of `openssl rand -hex 24`. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -`. |
 
 The template reads them as `{{ RUNPOD_SECRET_ts_authkey }}` and `{{ RUNPOD_SECRET_sandburg_token }}`, so the key and the token never appear in plain text in the template or in your pod's settings. Create both before you deploy.
@@ -58,7 +58,34 @@ From any device in your tailnet you can also open the following. The web interfa
 
 Everything goes through one reverse proxy on the pod. With HTTPS certificates enabled in your tailnet, the same paths also work at `https://sandburg.<your-tailnet>.ts.net/`.
 
-**Security:** your tailnet is the boundary. Anyone in it can open the web interfaces, including the web terminal, and anyone with the token can use the MCP servers, so limit access to your own devices with a [Tailscale ACL](https://tailscale.com/kb/1018/acls). Don't expose ports in RunPod: the web interfaces have no passwords.
+### Security
+
+Your tailnet is the boundary. Anyone in it can open the web interfaces, including the web terminal, and anyone with the token can use the MCP servers. Don't expose ports in RunPod: the web interfaces have no passwords.
+
+Tailscale's default policy lets every device reach every other one on every port: the pod could reach your laptops and servers, and your devices could reach the pod's internal ports, such as Blender's and FreeCAD's bridges, which have no authentication. Restrict the pod with an ACL. Under **Access controls** in Tailscale (<https://login.tailscale.com/admin/acls/file>), declare the tag and replace the default grant `{"src": ["*"], "dst": ["*"], "ip": ["*"]}` with these two. Leave the rest of the policy as it is.
+
+```jsonc
+"tagOwners": {
+  "tag:sandburg": ["autogroup:admin"],
+},
+
+"grants": [
+  // Your own devices reach each other as before.
+  {"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+
+  // The Sandburg only through the reverse proxy (80/443) and OpenCode (4096).
+  // No rule has tag:sandburg as its source, so the Sandburg can't connect to anything.
+  {"src": ["autogroup:member"], "dst": ["tag:sandburg"], "ip": ["tcp:80", "tcp:443", "tcp:4096"]},
+],
+```
+
+Then create the auth key with **Tags:** `tag:sandburg` (the tag can only be picked once it is in `tagOwners`).
+
+* **Everything still works:** the dashboard, the web interfaces, MCP, OpenCode and the vLLM API all go through ports 80, 443 and 4096. The internal ports are closed to the tailnet.
+* **Check before you save:** devices that already carry a tag, an exit node and a subnet router were covered by the default grant and need rules of their own. With other people in your tailnet, write your e-mail address instead of `autogroup:member` in the second grant.
+* **Check after the start:** under **Machines**, the pod should show the tag `tag:sandburg`. If it shows your account instead, it joined with a key without the tag and the ACL doesn't apply to it.
+
+The [README](https://github.com/trn84/sandburg#restricting-the-sandburg-with-an-acl) has the details, including a test that checks the rules on every save.
 
 ## Help
 

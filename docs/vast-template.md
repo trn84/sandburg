@@ -90,10 +90,37 @@ Your tailnet is the boundary. Anyone in it can open the web interfaces, includin
 
 Vast.ai's hosts are run by many different providers, and whoever runs a host can look into the containers on it, including their environment variables. Assume that the host can read your `TS_AUTHKEY` and `SANDBURG_TOKEN`, and limit what they would be good for:
 
-* **Tag the auth key** (`tag:sandburg`) and write a [Tailscale ACL](https://tailscale.com/kb/1018/acls) that lets your own devices reach the instance, but lets the instance reach nothing in your tailnet. A stolen key then only adds a machine that can't get anywhere.
+* **Tag the auth key** (`tag:sandburg`) and restrict the tag with an ACL, so that your own devices reach the instance only on the ports they need and the instance reaches nothing in your tailnet. A stolen key then only adds a machine that can't get anywhere. See the ACL below.
 * **Use a token you don't use anywhere else,** and a new one if you stop trusting a host.
 * **Don't log into important accounts** in the browser on the instance.
 * For sensitive work, filter for **Secure Cloud**: hosts in certified data centres.
+
+#### The ACL
+
+Under **Access controls** in Tailscale (<https://login.tailscale.com/admin/acls/file>), declare the tag and replace the default grant `{"src": ["*"], "dst": ["*"], "ip": ["*"]}` with these two. Leave the rest of the policy as it is.
+
+```jsonc
+"tagOwners": {
+  "tag:sandburg": ["autogroup:admin"],
+},
+
+"grants": [
+  // Your own devices reach each other as before.
+  {"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+
+  // The Sandburg only through the reverse proxy (80/443) and OpenCode (4096).
+  // No rule has tag:sandburg as its source, so the Sandburg can't connect to anything.
+  {"src": ["autogroup:member"], "dst": ["tag:sandburg"], "ip": ["tcp:80", "tcp:443", "tcp:4096"]},
+],
+```
+
+Then create the auth key with **Tags:** `tag:sandburg` (the tag can only be picked once it is in `tagOwners`).
+
+* **Everything still works:** the dashboard, the web interfaces, MCP, OpenCode and the vLLM API all go through ports 80, 443 and 4096. The internal ports, such as Blender's and FreeCAD's bridges, which have no authentication, are closed to the tailnet.
+* **Check before you save:** devices that already carry a tag, an exit node and a subnet router were covered by the default grant and need rules of their own. With other people in your tailnet, write your e-mail address instead of `autogroup:member` in the second grant.
+* **Check after the start:** under **Machines**, the instance should show the tag `tag:sandburg`. If it shows your account instead, it joined with a key without the tag and the ACL doesn't apply to it.
+
+The [README](https://github.com/trn84/sandburg#restricting-the-sandburg-with-an-acl) has the details, including a test that checks the rules on every save.
 
 The reverse proxy only listens on `127.0.0.1` inside the container, so even a port that Vast.ai maps from the image's `EXPOSE` line leads nowhere. Leave `BIND_ADDR` at its default and don't add `-p` options.
 
