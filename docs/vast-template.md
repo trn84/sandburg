@@ -18,14 +18,14 @@ Source and full documentation: <https://github.com/trn84/sandburg>
 
 * A [Tailscale](https://tailscale.com) account (the free plan is enough), with the machine running Claude Code in the same tailnet.
 * [Claude Code](https://claude.com/claude-code) on your machine.
-* Two environment variables in your Vast.ai account, created once under **Account → Environment Variables**:
+* Two environment variables in your Vast.ai account, created once in the **Environment Variables** section of your [account settings](https://cloud.vast.ai/account/), or with `vastai create env-var <NAME> <value>`:
 
 | Name | Value |
 |---|---|
 | `TS_AUTHKEY` | A Tailscale auth key from <https://login.tailscale.com/admin/settings/keys>. Tick **Reusable** and **Ephemeral**, and give it a tag such as `tag:sandburg` (see [Security](#security)). |
-| `SANDBURG_TOKEN` | A long random string, e.g. the output of `openssl rand -hex 24`. At least 16 characters, only `A-Z a-z 0-9 . _ ~ -`. |
+| `SANDBURG_TOKEN` | A long random string, e.g. the output of `openssl rand -hex 24`. At least 16 characters, only `A-Z a-z 0-9 . _ -`. |
 
-Vast.ai passes your account's environment variables to every instance you start, so the key and the token never appear in the template. Don't put them into a template's environment variables or Docker options instead: a public template shows them to everyone.
+Vast.ai stores these values encrypted and passes them to every instance you start, so the key and the token never appear in the template. It only accepts letters, digits and `_ - .` in a value: a token with `~`, which the Sandburg would allow, is refused there. Don't put them into a template's environment variables or Docker options instead: a public template shows them to everyone.
 
 ### Creating the template
 
